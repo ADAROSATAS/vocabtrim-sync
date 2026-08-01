@@ -1,0 +1,15 @@
+{
+  "name": "vocabtrim-sync-base",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vocabtrim Sync 的模块化开发基础",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "check": "npm run test && npm run build",
+    "serve": "node scripts/serve.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
