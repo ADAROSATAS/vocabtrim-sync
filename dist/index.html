@@ -1,0 +1,2270 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>词表速筛</title>
+    <style>
+:root {
+  --black: #000;
+  --white: #fff;
+  --muted: #666;
+  --line: #000;
+  --soft-line: #cfcfcf;
+  --cross-motion-duration: 205ms;
+  --strike-motion-duration: 90ms;
+  --details-motion-duration: 220ms;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+html { background: var(--white); }
+body {
+  margin: 0;
+  background: var(--white);
+  color: var(--black);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+button, input { color: inherit; font: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--black); outline-offset: 4px; }
+.hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.shell { min-height: 100svh; }
+.topbar {
+  width: min(1440px, calc(100% - 48px));
+  min-height: 82px;
+  margin: 0 auto;
+  border-bottom: 2px solid var(--black);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.brand {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -.07em;
+  cursor: pointer;
+}
+.topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.topbar-action {
+  border: 2px solid var(--black);
+  border-radius: 999px;
+  background: var(--white);
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+.topbar-action:hover { background: var(--black); color: var(--white); transform: translateY(-2px); }
+.topbar-action:disabled { opacity: .45; cursor: default; transform: none; }
+.page { width: min(1440px, calc(100% - 48px)); margin: 0 auto; }
+.list { border-bottom: 2px solid var(--black); }
+.list-row {
+  position: relative;
+  isolation: isolate;
+  min-height: 116px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--soft-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  cursor: pointer;
+  transform-origin: center;
+}
+.list-row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 8px -16px;
+  border-radius: 22px;
+  background: #f2f2f2;
+  opacity: 0;
+  transform: scale(.985);
+  transition: opacity 170ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.list-row:hover::before, .list-row:focus-visible::before { opacity: 1; transform: scale(1); }
+.list-row:last-child { border-bottom: 0; }
+.list-row.is-opening { animation: row-open 260ms cubic-bezier(.22, 1, .36, 1) both; pointer-events: none; }
+.list-row.is-opening::before { animation: row-open-surface 260ms cubic-bezier(.22, 1, .36, 1) both; }
+.list-title { min-width: 0; }
+.list-title h2 {
+  max-width: 700px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(21px, 2.2vw, 32px);
+  font-weight: 850;
+  letter-spacing: -.055em;
+}
+.list-meta { margin: 9px 0 0; color: var(--muted); font-size: 13px; font-weight: 650; }
+.list-actions { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.list-actions button {
+  min-height: 42px;
+  border: 1.5px solid var(--black);
+  border-radius: 999px;
+  background: var(--white);
+  padding: 8px 15px;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+.list-actions button:hover { background: var(--black); color: var(--white); }
+.list-actions .delete-action:hover { border-color: #c00000; background: #c00000; color: var(--white); }
+.empty { min-height: 60svh; display: grid; place-items: center; align-content: center; gap: 24px; }
+.empty p { margin: 0; font-size: 30px; font-weight: 850; letter-spacing: -.06em; }
+.rename-backdrop {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 30%);
+  backdrop-filter: blur(12px);
+  animation: dialog-backdrop-in 180ms ease both;
+}
+.rename-dialog {
+  width: min(520px, 100%);
+  border: 0;
+  border-radius: 28px;
+  background: var(--white);
+  padding: 30px;
+  box-shadow: 0 30px 90px rgb(0 0 0 / 28%);
+  animation: dialog-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.rename-dialog h2 { margin: 0; font-size: 30px; font-weight: 900; letter-spacing: -.06em; text-align: center; }
+.rename-dialog input {
+  width: 100%;
+  margin-top: 28px;
+  border: 0;
+  border-bottom: 1.5px solid var(--black);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 4px 0 10px;
+  color: inherit;
+  font-size: 24px;
+  font-weight: 780;
+  letter-spacing: -.04em;
+  text-align: center;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.rename-dialog input:focus, .rename-dialog input:focus-visible { outline: 0; }
+.rename-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 28px; }
+.rename-dialog-actions button {
+  min-height: 54px;
+  border: 0;
+  border-radius: 999px;
+  background: #ededed;
+  padding: 10px 18px;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 100ms ease, background 150ms ease;
+}
+.rename-dialog-actions button:hover { background: #dedede; }
+.rename-dialog-actions button:active { transform: scale(.98); }
+.rename-dialog-actions .rename-confirm { background: var(--black); color: var(--white); }
+.rename-dialog-actions .rename-confirm:hover { background: #292929; }
+.workspace-page { padding-bottom: 350px; }
+.workspace-top {
+  min-height: 82px;
+  border-bottom: 2px solid var(--black);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+}
+.back-button, .produce-button, .more-button {
+  border: 0;
+  background: transparent;
+  padding: 10px 0;
+  font-size: clamp(16px, 1.35vw, 19px);
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+.back-button { justify-self: start; }
+.produce-button { justify-self: end; }
+.back-button:hover, .produce-button:hover, .more-button:hover { text-decoration-thickness: 3px; }
+.more-menu { position: relative; justify-self: center; }
+.more-menu::after { content: ""; position: absolute; z-index: 24; top: 100%; left: 50%; width: min(360px, calc(100vw - 32px)); height: 14px; transform: translateX(-50%); }
+.more-button { display: block; touch-action: manipulation; }
+.more-panel {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 12px);
+  left: 50%;
+  width: min(360px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1.5px solid var(--black);
+  border-radius: 18px;
+  background: var(--white);
+  box-shadow: 0 20px 52px rgb(0 0 0 / 16%);
+  transform: translateX(-50%);
+  max-height: calc(100svh - 112px);
+  overflow-y: auto;
+}
+.more-actions { padding-bottom: 8px; border-bottom: 1px solid #dedede; }
+.more-panel button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  padding: 12px 14px;
+  color: inherit;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.more-panel button:hover { background: var(--black); color: var(--white); }
+.motion-control { display: grid; gap: 10px; margin-top: 8px; border-radius: 12px; background: #f3f3f3; padding: 12px 14px 13px; }
+.motion-control-head { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; font-size: 13px; font-weight: 760; }
+.motion-value { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.motion-control input { width: 100%; height: 6px; margin: 0; accent-color: var(--black); cursor: ew-resize; }
+.progress-area { padding: 20px 0 0; }
+.progress-line { display: flex; align-items: center; justify-content: space-between; gap: 18px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.progress-line p { margin: 0; }
+.progress-name { min-width: 0; max-width: min(70vw, 720px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.range-wrap { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
+.range-wrap input { width: 100%; min-width: 0; height: 8px; accent-color: var(--black); cursor: grab; }
+.range-wrap input:active { cursor: grabbing; }
+.word-area {
+  min-height: clamp(340px, 52vh, 600px);
+  padding: 64px 20px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.word-area.has-details:not(.is-marking):not(.is-hiding) .word-wrap { animation: word-lift 220ms ease both; }
+.word-area.has-details.is-marking .word-wrap { transform: translateY(-24px); }
+.word-area.has-details.is-hiding .word-wrap { animation: word-drop var(--details-motion-duration) cubic-bezier(.22, 1, .36, 1) both; will-change: transform; }
+.word-area.has-details.is-marking .details-panel { animation: none; }
+.word-area.has-details.is-marking.is-cross-marking .details-panel { animation: details-cross-exit var(--cross-motion-duration) cubic-bezier(.7, 0, .2, 1) both; will-change: transform, opacity; }
+.word-area.has-details.is-hiding .details-panel { animation: details-out var(--details-motion-duration) cubic-bezier(.22, 1, .36, 1) both; will-change: transform, opacity; }
+.word-wrap { position: relative; max-width: 100%; }
+.word {
+  position: relative;
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(68px, 12vw, 184px);
+  font-weight: 680;
+  line-height: .9;
+  letter-spacing: -.085em;
+  transition: color 95ms ease;
+}
+.word.is-clickable { cursor: pointer; }
+.word::before, .word::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: -3%;
+  width: 106%;
+  height: clamp(5px, .55vw, 10px);
+  border-radius: 999px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.word::before { top: 47%; }
+.word::after { top: 58%; }
+.word.is-kept::before { top: calc(100% + .08em); height: clamp(4px, .42vw, 8px); transform: scaleX(1); }
+.word.is-kept::after { display: none; }
+.word.is-crossed { color: #777; }
+.word.is-crossed::before, .word.is-crossed::after { transform: scaleX(1); }
+.word.is-crossed.is-animating::before, .word.is-crossed.is-animating::after { animation: strike-draw var(--strike-motion-duration) cubic-bezier(.76, 0, .24, 1) both; }
+.word.is-crossed.is-animating { animation: cross-exit var(--cross-motion-duration) cubic-bezier(.7, 0, .2, 1) both; will-change: transform, opacity, color; }
+.details-panel {
+  width: min(860px, 100%);
+  margin-top: 42px;
+  border-top: 2px solid var(--black);
+  border-bottom: 2px solid var(--black);
+  padding: 20px 0 16px;
+  text-align: left;
+  animation: details-in 220ms ease both;
+}
+.details-panel[hidden] { display: none; }
+.phonetics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 30px;
+  margin-bottom: 18px;
+}
+.phonetics p { margin: 0; font-size: 16px; font-weight: 750; }
+.phonetics span {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+.definitions { display: grid; gap: 10px; }
+.definition {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 8px;
+}
+.definition > span {
+  padding-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+  text-align: right;
+}
+.definition p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.definition .english {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.fixed-actions {
+  position: fixed;
+  z-index: 20;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  min-height: 322px;
+  padding: 18px max(24px, calc((100vw - 1440px) / 2)) 22px;
+  background: var(--white);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    "next next"
+    "previous details"
+    "cross keep";
+  column-gap: 16px;
+  row-gap: 18px;
+}
+.fixed-actions button {
+  min-height: 88px;
+  border: 2.5px solid var(--black);
+  border-radius: 999px;
+  background: var(--white);
+  padding: 10px 24px;
+  font-size: clamp(26px, 3.2vw, 46px);
+  font-weight: 800;
+  letter-spacing: -.06em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 90ms ease;
+  touch-action: manipulation;
+}
+.fixed-actions button[data-action="next"] { grid-area: next; }
+.fixed-actions button[data-action="previous"] { grid-area: previous; }
+.fixed-actions button[data-action="details"] { grid-area: details; }
+.fixed-actions button[data-action="cross"] { grid-area: cross; }
+.fixed-actions button[data-action="keep"] { grid-area: keep; }
+.fixed-actions button:active:not(:disabled) { transform: scale(.985); }
+.fixed-actions button:disabled {
+  color: #aaa;
+  border-color: #aaa;
+  cursor: default;
+}
+.notice {
+  position: fixed;
+  z-index: 50;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 40px));
+  border: 0;
+  border-radius: 20px;
+  background: rgb(235 235 235 / 97%);
+  color: #111;
+  padding: 18px 26px;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.45;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 20%);
+  animation: notice-in 260ms cubic-bezier(.22, 1, .36, 1) both;
+  backdrop-filter: blur(16px);
+}
+.notice.is-leaving {
+  animation: notice-out 220ms cubic-bezier(.7, 0, .2, 1) both;
+  pointer-events: none;
+}
+.notice.error {
+  background: #171717;
+  color: var(--white);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 28%);
+}
+@keyframes strike-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes cross-exit {
+  0% { color: var(--black); opacity: 1; transform: translateY(0) scale(1); }
+  42% { color: #777; opacity: 1; transform: translateY(4px) scale(1); }
+  100% { color: #777; opacity: 0; transform: translateY(24px) scale(.985); }
+}
+@keyframes word-lift { from { transform: translateY(0); } to { transform: translateY(-24px); } }
+@keyframes row-open { 0% { opacity: 1; transform: scale(1); } 38% { opacity: 1; transform: scale(.992); } 100% { opacity: 0; transform: scale(1.012); } }
+@keyframes row-open-surface { 0% { opacity: 0; transform: scale(.985); } 36% { opacity: 1; transform: scale(1); } 100% { opacity: 1; transform: scale(1.018); } }
+@keyframes notice-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 18px)) scale(.94); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes notice-out { from { opacity: 1; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(-50%, calc(-50% - 14px)) scale(.96); } }
+@keyframes details-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes details-cross-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(28px); } }
+@keyframes word-drop { from { transform: translateY(var(--word-return-start, -24px)); } to { transform: translateY(var(--word-return-end, 0px)); } }
+@keyframes details-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(28px); } }
+@keyframes dialog-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (max-width: 760px) {
+  .topbar, .page { width: min(100% - 32px, 1440px); }
+  .topbar { min-height: 72px; }
+  .brand { font-size: 21px; }
+  .topbar-actions { gap: 6px; }
+  .topbar-action { padding: 10px 16px; font-size: 13px; }
+  .list-row { align-items: flex-start; flex-direction: column; gap: 17px; }
+  .list-title h2 { max-width: calc(100vw - 32px); }
+  .list-actions { justify-content: flex-start; }
+  .list-actions button { min-height: 38px; padding-inline: 12px; }
+  .rename-dialog { padding: 24px; border-radius: 24px; }
+  .rename-dialog h2 { font-size: 27px; }
+  .rename-dialog input { font-size: 21px; }
+  .workspace-top { gap: 10px; }
+  .back-button, .produce-button, .more-button { font-size: 15px; }
+  .word-area { min-height: 45svh; padding: 48px 4px 32px; }
+  .word { font-size: clamp(58px, 18vw, 108px); }
+  .details-panel { margin-top: 30px; }
+  .fixed-actions { min-height: 292px; padding: 14px 12px 18px; column-gap: 8px; row-gap: 12px; }
+  .fixed-actions button { min-height: 74px; font-size: 32px; }
+  .more-panel { width: min(340px, calc(100vw - 24px)); }
+  .workspace-page { padding-bottom: 320px; }
+}
+@media (max-width: 460px) {
+  .topbar { align-items: flex-start; padding: 16px 0; }
+  .topbar-actions { flex-wrap: wrap; max-width: 228px; }
+  .topbar-action { padding: 8px 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+</style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <input id="file-input" class="hidden-input" type="file" accept=".json,application/json">
+    <noscript>请启用 JavaScript 后使用词表速筛</noscript>
+    <script>
+(function initialiseNamespace(root) {
+  "use strict";
+  root.Vocabtrim = root.Vocabtrim || {};
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineConfig(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  VT.config = Object.freeze({
+    snapshotFormat: "vocabtrim-snapshot",
+    snapshotSchemaVersion: 1,
+    storageKey: "word-sieve.static.v2",
+    metadataKey: "word-sieve.static.v2.metadata",
+    historyStateKey: "vocabtrimSavedState",
+    historyMetadataKey: "vocabtrimSavedMetadata",
+    windowNamePrefix: "__VOCABTRIM_STATE__:",
+    databaseName: "vocabtrim-storage-v1",
+    databaseStore: "app-state",
+    databaseRecordKey: "current",
+    maxHistoryStateLength: 1500000,
+    maxWindowNameLength: 64000000,
+    defaultKeepDuration: 60,
+    defaultCrossDuration: 205,
+    detailsToggleDuration: 220
+  });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineUtils(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+
+  function isObject(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function text(value) {
+    return typeof value === "string" ? value.trim() : "";
+  }
+
+  function clone(value) {
+    if (typeof structuredClone === "function") return structuredClone(value);
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function escapeHTML(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "\"": "&quot;",
+      "'": "&#39;"
+    })[character]);
+  }
+
+  function uid() {
+    if (root.crypto && typeof root.crypto.randomUUID === "function") {
+      return root.crypto.randomUUID();
+    }
+    return "list-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+  }
+
+  function normalizeDuration(value, fallback) {
+    const duration = Number(value);
+    if (!Number.isFinite(duration)) return fallback;
+    return Math.max(0, Math.min(1000, Math.round(duration / 5) * 5));
+  }
+
+  function clamp(value, minimum, maximum) {
+    return Math.max(minimum, Math.min(value, maximum));
+  }
+
+  function parseJSON(value) {
+    if (!value) return null;
+    try {
+      return typeof value === "string" ? JSON.parse(value) : value;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  VT.utils = Object.freeze({
+    isObject,
+    text,
+    clone,
+    escapeHTML,
+    uid,
+    normalizeDuration,
+    clamp,
+    parseJSON
+  });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineWordListModel(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const { isObject, text, clone, uid } = VT.utils;
+
+  function normalizeList(value) {
+    if (!isObject(value) || !Array.isArray(value.records)) return null;
+    const records = value.records.filter(isObject);
+    const statuses = Array.isArray(value.statuses)
+      ? records.map((_, index) => value.statuses[index] === "keep" || value.statuses[index] === "crossed" ? value.statuses[index] : "")
+      : records.map(() => "");
+    const cursor = Number.isInteger(value.cursor)
+      ? Math.max(0, Math.min(value.cursor, Math.max(records.length - 1, 0)))
+      : 0;
+    return {
+      id: text(value.id) || uid(),
+      name: text(value.name) || "未命名词表.json",
+      records,
+      shape: isObject(value.shape) ? clone(value.shape) : { kind: "ndjson" },
+      statuses,
+      cursor,
+      updatedAt: text(value.updatedAt) || new Date().toISOString()
+    };
+  }
+
+  function parseWordList(raw) {
+    const source = String(raw == null ? "" : raw).replace(/^\uFEFF/, "").trim();
+    if (!source) throw new Error("这个文件是空的");
+    try {
+      const parsed = JSON.parse(source);
+      if (Array.isArray(parsed)) {
+        const records = parsed.filter(isObject);
+        if (records.length !== parsed.length) throw new Error("词表数组中包含非对象条目");
+        return { records, shape: { kind: "array" } };
+      }
+      if (!isObject(parsed)) throw new Error("JSON 顶层需要是词条对象或词条数组");
+      for (const key of ["words", "items", "entries", "data"]) {
+        if (!Array.isArray(parsed[key])) continue;
+        const records = parsed[key].filter(isObject);
+        if (records.length !== parsed[key].length) throw new Error("词表数组中包含非对象条目");
+        return { records, shape: { kind: "wrapper", key, value: clone(parsed) } };
+      }
+      return { records: [parsed], shape: { kind: "single" } };
+    } catch (wholeFileError) {
+      const lines = source.split(/\r?\n/).filter((line) => line.trim());
+      if (lines.length <= 1) throw wholeFileError instanceof Error ? wholeFileError : new Error("无法读取这个 JSON 文件");
+      const records = lines.map((line, index) => {
+        try {
+          const record = JSON.parse(line);
+          if (!isObject(record)) throw new Error("不是词条对象");
+          return record;
+        } catch (error) {
+          throw new Error("第 " + (index + 1) + " 行不是有效的 JSON 词条");
+        }
+      });
+      return { records, shape: { kind: "ndjson" } };
+    }
+  }
+
+  function serializeWordList(records, shape) {
+    const outputShape = isObject(shape) ? shape : { kind: "array" };
+    if (outputShape.kind === "ndjson") return records.map((record) => JSON.stringify(record)).join("\n") + "\n";
+    if (outputShape.kind === "single") return JSON.stringify(records[0] || {}, null, 2);
+    if (outputShape.kind === "wrapper") {
+      return JSON.stringify(Object.assign({}, outputShape.value, { [outputShape.key]: records }), null, 2);
+    }
+    return JSON.stringify(records, null, 2);
+  }
+
+  function getEntryContent(record) {
+    const outer = isObject(record && record.content) ? record.content : {};
+    const word = isObject(outer.word) ? outer.word : {};
+    return isObject(word.content) ? word.content : {};
+  }
+
+  function getHeadword(record) {
+    const outer = isObject(record && record.content) ? record.content : {};
+    const word = isObject(outer.word) ? outer.word : {};
+    return text(record && record.headWord) || text(word.wordHead) || text(record && record.word) || text(record && record.name) || "未命名单词";
+  }
+
+  function getDetails(record) {
+    const content = getEntryContent(record || {});
+    const uk = text(content.ukphone);
+    const us = text(content.usphone);
+    const fallbackPhone = text(content.phone) || text(record && record.phonetic);
+    const translations = Array.isArray(content.trans) ? content.trans : [];
+    const definitions = translations.filter(isObject).map((item) => ({
+      pos: text(item.pos),
+      chinese: text(item.tranCn),
+      english: text(item.tranOther)
+    })).filter((item) => item.chinese || item.english);
+    if (!definitions.length) {
+      const fallback = text(record && record.translation) || text(record && record.definition) || text(record && record.meaning);
+      if (fallback) definitions.push({ pos: "", chinese: fallback, english: "" });
+    }
+    return { uk: uk || (!us ? fallbackPhone : ""), us, definitions };
+  }
+
+  function stem(name) {
+    return String(name || "").replace(/\.json$/i, "");
+  }
+
+  function displayName(name) {
+    return stem(text(name) || "未命名词表.json");
+  }
+
+  VT.wordList = Object.freeze({
+    normalizeList,
+    parseWordList,
+    serializeWordList,
+    getHeadword,
+    getDetails,
+    stem,
+    displayName
+  });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineSnapshotModel(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const config = VT.config;
+  const { isObject, parseJSON, normalizeDuration, clone } = VT.utils;
+  const { normalizeList } = VT.wordList;
+
+  function createEmptySnapshot() {
+    return {
+      format: config.snapshotFormat,
+      schemaVersion: config.snapshotSchemaVersion,
+      lists: [],
+      settings: {
+        keepDuration: config.defaultKeepDuration,
+        crossDuration: config.defaultCrossDuration,
+        defaultDetails: false
+      },
+      savedAt: 0
+    };
+  }
+
+  function normalizeSnapshot(value) {
+    const saved = parseJSON(value);
+    if (!isObject(saved)) return null;
+    const settings = isObject(saved.settings) ? saved.settings : {};
+    const snapshot = createEmptySnapshot();
+    snapshot.lists = Array.isArray(saved.lists) ? saved.lists.map(normalizeList).filter(Boolean) : [];
+    snapshot.settings = {
+      keepDuration: normalizeDuration(settings.keepDuration, config.defaultKeepDuration),
+      crossDuration: normalizeDuration(settings.crossDuration, config.defaultCrossDuration),
+      defaultDetails: settings.defaultDetails === true
+    };
+    snapshot.savedAt = Number.isFinite(Number(saved.savedAt)) ? Number(saved.savedAt) : 0;
+    return snapshot;
+  }
+
+  function createSnapshot(dataState, savedAt) {
+    const timestamp = Number.isFinite(Number(savedAt)) ? Number(savedAt) : Date.now();
+    return {
+      format: config.snapshotFormat,
+      schemaVersion: config.snapshotSchemaVersion,
+      lists: clone(dataState.lists),
+      settings: clone(dataState.settings),
+      savedAt: timestamp
+    };
+  }
+
+  function createMetadata(snapshot) {
+    return {
+      format: config.snapshotFormat + "-metadata",
+      schemaVersion: config.snapshotSchemaVersion,
+      lists: snapshot.lists.map((list) => ({
+        id: list.id,
+        name: list.name,
+        statuses: list.statuses,
+        cursor: list.cursor,
+        updatedAt: list.updatedAt
+      })),
+      settings: clone(snapshot.settings),
+      savedAt: snapshot.savedAt
+    };
+  }
+
+  function applyMetadata(snapshot, metadataValue) {
+    const metadata = parseJSON(metadataValue);
+    if (!snapshot || !isObject(metadata) || !Array.isArray(metadata.lists)) return snapshot;
+    if (Number(metadata.savedAt) < Number(snapshot.savedAt)) return snapshot;
+    const byId = new Map(snapshot.lists.map((list) => [list.id, list]));
+    const lists = metadata.lists.map((item) => {
+      if (!isObject(item) || !byId.has(item.id)) return null;
+      const list = byId.get(item.id);
+      list.name = typeof item.name === "string" && item.name.trim() ? item.name.trim() : list.name;
+      list.statuses = list.records.map((_, index) => item.statuses && (item.statuses[index] === "keep" || item.statuses[index] === "crossed") ? item.statuses[index] : "");
+      list.cursor = Math.max(0, Math.min(Number.isInteger(item.cursor) ? item.cursor : 0, Math.max(list.records.length - 1, 0)));
+      list.updatedAt = typeof item.updatedAt === "string" && item.updatedAt ? item.updatedAt : list.updatedAt;
+      return list;
+    }).filter(Boolean);
+    const normalized = normalizeSnapshot({
+      lists,
+      settings: metadata.settings || snapshot.settings,
+      savedAt: Number(metadata.savedAt) || snapshot.savedAt
+    });
+    return normalized || snapshot;
+  }
+
+  function isNewer(candidate, current) {
+    if (!candidate) return false;
+    if (!current) return true;
+    if (candidate.savedAt !== current.savedAt) return candidate.savedAt > current.savedAt;
+    if (candidate.lists.length !== current.lists.length) return candidate.lists.length > current.lists.length;
+    const candidateRecords = candidate.lists.reduce((sum, list) => sum + list.records.length, 0);
+    const currentRecords = current.lists.reduce((sum, list) => sum + list.records.length, 0);
+    return candidateRecords > currentRecords;
+  }
+
+  VT.snapshot = Object.freeze({
+    createEmptySnapshot,
+    normalizeSnapshot,
+    createSnapshot,
+    createMetadata,
+    applyMetadata,
+    isNewer
+  });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineLocalStore(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const config = VT.config;
+  const snapshotModel = VT.snapshot;
+
+  function safeProperty(object, key) {
+    try { return object && object[key]; } catch (error) { return null; }
+  }
+
+  function safeGet(storage, key) {
+    try { return storage && storage.getItem(key); } catch (error) { return null; }
+  }
+
+  function safeSet(storage, key, value) {
+    try { storage && storage.setItem(key, value); return true; } catch (error) { return false; }
+  }
+
+  function createLocalStore(environment) {
+    const env = environment || root;
+    let databasePromise = null;
+    let databaseUnavailable = false;
+    let pendingDatabaseRecord = null;
+    let databaseWriteInFlight = false;
+
+    function loadSync() {
+      const candidates = [];
+      const collect = (value) => {
+        const candidate = snapshotModel.normalizeSnapshot(value);
+        if (candidate) candidates.push(candidate);
+      };
+      const localStorage = safeProperty(env, "localStorage");
+      const sessionStorage = safeProperty(env, "sessionStorage");
+      collect(safeGet(localStorage, config.storageKey));
+      collect(safeGet(sessionStorage, config.storageKey));
+      try {
+        const state = env.history && env.history.state;
+        collect(state && state[config.historyStateKey]);
+      } catch (error) { /* unavailable */ }
+      try {
+        if (typeof env.name === "string" && env.name.indexOf(config.windowNamePrefix) === 0) {
+          collect(env.name.slice(config.windowNamePrefix.length));
+        }
+      } catch (error) { /* unavailable */ }
+      const newest = candidates.reduce((best, candidate) => snapshotModel.isNewer(candidate, best) ? candidate : best, null) || snapshotModel.createEmptySnapshot();
+      const metadataCandidates = [
+        safeGet(localStorage, config.metadataKey),
+        safeGet(sessionStorage, config.metadataKey)
+      ];
+      try {
+        const state = env.history && env.history.state;
+        if (state && state[config.historyMetadataKey]) metadataCandidates.push(state[config.historyMetadataKey]);
+      } catch (error) { /* unavailable */ }
+      return metadataCandidates.reduce((value, metadata) => snapshotModel.applyMetadata(value, metadata), newest);
+    }
+
+    function openDatabase() {
+      if (databaseUnavailable) return Promise.reject(new Error("IndexedDB unavailable"));
+      if (databasePromise) return databasePromise;
+      databasePromise = new Promise((resolve, reject) => {
+        let request;
+        try {
+          const indexedDB = safeProperty(env, "indexedDB");
+          if (!indexedDB || typeof indexedDB.open !== "function") throw new Error("IndexedDB unavailable");
+          request = indexedDB.open(config.databaseName, 1);
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(config.databaseStore)) database.createObjectStore(config.databaseStore);
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+        request.onblocked = () => reject(new Error("IndexedDB blocked"));
+      }).catch((error) => {
+        databaseUnavailable = true;
+        databasePromise = null;
+        throw error;
+      });
+      return databasePromise;
+    }
+
+    function readDatabase() {
+      return openDatabase().then((database) => new Promise((resolve, reject) => {
+        let request;
+        try {
+          const transaction = database.transaction(config.databaseStore, "readonly");
+          request = transaction.objectStore(config.databaseStore).get(config.databaseRecordKey);
+        } catch (error) { reject(error); return; }
+        request.onsuccess = () => {
+          const record = request.result;
+          resolve(snapshotModel.normalizeSnapshot(record && typeof record.serialized === "string" ? record.serialized : record));
+        };
+        request.onerror = () => reject(request.error || new Error("IndexedDB read failed"));
+      }));
+    }
+
+    function writeDatabase(record) {
+      return openDatabase().then((database) => new Promise((resolve, reject) => {
+        let transaction;
+        try {
+          transaction = database.transaction(config.databaseStore, "readwrite");
+          transaction.objectStore(config.databaseStore).put(record, config.databaseRecordKey);
+        } catch (error) { reject(error); return; }
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error("IndexedDB write failed"));
+        transaction.onabort = () => reject(transaction.error || new Error("IndexedDB write aborted"));
+      }));
+    }
+
+    function flushDatabaseQueue() {
+      if (databaseWriteInFlight || !pendingDatabaseRecord) return;
+      databaseWriteInFlight = true;
+      const record = pendingDatabaseRecord;
+      pendingDatabaseRecord = null;
+      writeDatabase(record).catch(() => {}).finally(() => {
+        databaseWriteInFlight = false;
+        flushDatabaseQueue();
+      });
+    }
+
+    function save(snapshot) {
+      const serialized = JSON.stringify(snapshot);
+      const metadata = JSON.stringify(snapshotModel.createMetadata(snapshot));
+      const localStorage = safeProperty(env, "localStorage");
+      const sessionStorage = safeProperty(env, "sessionStorage");
+      safeSet(localStorage, config.storageKey, serialized);
+      safeSet(localStorage, config.metadataKey, metadata);
+      safeSet(sessionStorage, config.storageKey, serialized);
+      safeSet(sessionStorage, config.metadataKey, metadata);
+      try {
+        const state = Object.assign({}, env.history && env.history.state);
+        if (serialized.length <= config.maxHistoryStateLength) state[config.historyStateKey] = snapshot;
+        state[config.historyMetadataKey] = snapshotModel.createMetadata(snapshot);
+        env.history && env.history.replaceState(state, "");
+      } catch (error) { /* unavailable */ }
+      try {
+        const windowNameValue = config.windowNamePrefix + serialized;
+        if (windowNameValue.length <= config.maxWindowNameLength) env.name = windowNameValue;
+      } catch (error) { /* unavailable */ }
+      pendingDatabaseRecord = snapshot;
+      flushDatabaseQueue();
+      return snapshot;
+    }
+
+    return Object.freeze({ loadSync, loadAsync: readDatabase, save });
+  }
+
+  VT.localStore = Object.freeze({ create: createLocalStore });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineSyncKeyStore(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const UPLOAD_KEY_STORAGE_KEY = "vocabtrim.upload-key.v1";
+  const CLOUD_ETAG_STORAGE_KEY = "vocabtrim.cloud-etag.v1";
+
+  function storage() {
+    try {
+      return root.localStorage || null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function read(key) {
+    try {
+      const value = storage() && storage().getItem(key);
+      return typeof value === "string" ? value : "";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function write(key, value) {
+    try {
+      const target = storage();
+      if (!target) return false;
+      if (value) target.setItem(key, value);
+      else target.removeItem(key);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function getUploadKey() {
+    return read(UPLOAD_KEY_STORAGE_KEY);
+  }
+
+  function setUploadKey(value) {
+    const key = typeof value === "string" ? value.trim() : "";
+    return write(UPLOAD_KEY_STORAGE_KEY, key);
+  }
+
+  function clearUploadKey() {
+    return write(UPLOAD_KEY_STORAGE_KEY, "");
+  }
+
+  function getCloudEtag() {
+    return read(CLOUD_ETAG_STORAGE_KEY);
+  }
+
+  function setCloudEtag(value) {
+    const etag = typeof value === "string" ? value.trim() : "";
+    return write(CLOUD_ETAG_STORAGE_KEY, etag);
+  }
+
+  function clearCloudEtag() {
+    return write(CLOUD_ETAG_STORAGE_KEY, "");
+  }
+
+  VT.syncKeyStore = Object.freeze({
+    getUploadKey,
+    setUploadKey,
+    clearUploadKey,
+    getCloudEtag,
+    setCloudEtag,
+    clearCloudEtag
+  });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineSyncAdapter(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const DEFAULT_ENDPOINT = "/api/snapshot";
+
+  function createError(message, code) {
+    const error = new Error(message);
+    error.code = code || "SYNC_ERROR";
+    return error;
+  }
+
+  function endpoint() {
+    const custom = typeof root.VOCABTRIM_SYNC_ENDPOINT === "string"
+      ? root.VOCABTRIM_SYNC_ENDPOINT.trim()
+      : "";
+    return custom || DEFAULT_ENDPOINT;
+  }
+
+  function assertAvailable() {
+    if (root.location && root.location.protocol === "file:") {
+      throw createError("同步功能需要通过已部署的网址使用", "FILE_PROTOCOL");
+    }
+    if (typeof root.fetch !== "function") {
+      throw createError("当前浏览器不支持同步功能", "FETCH_UNAVAILABLE");
+    }
+  }
+
+  function responseHeader(response, name) {
+    return response && response.headers && typeof response.headers.get === "function"
+      ? response.headers.get(name)
+      : null;
+  }
+
+  async function readResponseData(response) {
+    const contentType = responseHeader(response, "content-type") || "";
+    try {
+      if (/application\/json/i.test(contentType) && typeof response.json === "function") {
+        return await response.json();
+      }
+      if (typeof response.text === "function") {
+        const text = await response.text();
+        if (!text) return null;
+        try { return JSON.parse(text); } catch (error) { return { message: text }; }
+      }
+    } catch (error) {
+      return null;
+    }
+    return null;
+  }
+
+  function messageForResponse(response, data, fallback) {
+    const code = data && data.code;
+    const messages = {
+      NO_SNAPSHOT: "云端还没有可下载的数据",
+      SYNC_NOT_CONFIGURED: "同步服务尚未完成部署配置",
+      UNAUTHORIZED: "上传密钥不正确",
+      INVALID_SNAPSHOT: "词表数据无法通过云端校验",
+      SNAPSHOT_TOO_LARGE: "词表数据过大，无法上传",
+      PRECONDITION_REQUIRED: "缺少云端版本信息，请先下载同步",
+      SYNC_CONFLICT: "云端数据已被其他设备更新"
+    };
+    if (code && messages[code]) return messages[code];
+    if (data && typeof data.message === "string" && data.message.trim()) return data.message.trim();
+    if (response && response.status === 413) return messages.SNAPSHOT_TOO_LARGE;
+    if (response && response.status === 503) return messages.SYNC_NOT_CONFIGURED;
+    return fallback;
+  }
+
+  function promptForUploadKey(retry) {
+    if (typeof root.prompt !== "function") {
+      throw createError("当前环境无法输入上传密钥", "PROMPT_UNAVAILABLE");
+    }
+    const value = root.prompt(retry ? "上传密钥不正确，请重新输入" : "请输入上传密钥");
+    if (value === null || !String(value).trim()) {
+      throw createError("已取消上传同步", "UPLOAD_CANCELLED");
+    }
+    return String(value).trim();
+  }
+
+  function forceEndpoint(value) {
+    return value + (value.includes("?") ? "&" : "?") + "force=1";
+  }
+
+  function snapshotSignature(snapshot) {
+    if (!snapshot || typeof snapshot !== "object") return "";
+    const lists = Array.isArray(snapshot.lists) ? snapshot.lists : [];
+    return JSON.stringify({
+      savedAt: Number(snapshot.savedAt) || 0,
+      lists: lists.map((list) => [
+        list && list.id,
+        list && list.updatedAt,
+        Array.isArray(list && list.records) ? list.records.length : -1,
+        Array.isArray(list && list.statuses) ? list.statuses.length : -1
+      ])
+    });
+  }
+
+  function stageDownloadedEtag(snapshot, etag) {
+    if (!etag) return;
+    const expected = snapshotSignature(snapshot);
+    const schedule = typeof root.setTimeout === "function" ? root.setTimeout.bind(root) : setTimeout;
+    schedule(() => {
+      const data = root.VOCABTRIM_APP && root.VOCABTRIM_APP.store && root.VOCABTRIM_APP.store.data;
+      if (data && snapshotSignature(data) === expected) {
+        VT.syncKeyStore.setCloudEtag(etag);
+      }
+    }, 0);
+  }
+
+  function createCloudflareAdapter() {
+    async function requestUpload(snapshot, uploadKey, options) {
+      const requestHeaders = {
+        "Accept": "application/json",
+        "Authorization": "Bearer " + uploadKey,
+        "Content-Type": "application/json"
+      };
+      if (!options.force) {
+        const etag = VT.syncKeyStore.getCloudEtag();
+        if (etag) requestHeaders["If-Match"] = etag;
+        else requestHeaders["If-None-Match"] = "*";
+      }
+      let body;
+      try {
+        body = JSON.stringify(snapshot);
+      } catch (error) {
+        throw createError("无法生成上传数据", "SERIALIZE_FAILED");
+      }
+      try {
+        return await root.fetch(options.force ? forceEndpoint(endpoint()) : endpoint(), {
+          method: "PUT",
+          headers: requestHeaders,
+          body,
+          cache: "no-store",
+          credentials: "same-origin"
+        });
+      } catch (error) {
+        throw createError("无法连接同步服务", "NETWORK_ERROR");
+      }
+    }
+
+    async function upload(snapshot) {
+      assertAvailable();
+      let uploadKey = VT.syncKeyStore.getUploadKey() || promptForUploadKey(false);
+      let response = await requestUpload(snapshot, uploadKey, { force: false });
+
+      if (response.status === 401) {
+        VT.syncKeyStore.clearUploadKey();
+        uploadKey = promptForUploadKey(true);
+        response = await requestUpload(snapshot, uploadKey, { force: false });
+      }
+
+      if (response.status === 401) {
+        VT.syncKeyStore.clearUploadKey();
+        throw createError("上传密钥不正确", "UNAUTHORIZED");
+      }
+
+      if (response.status === 409) {
+        VT.syncKeyStore.setUploadKey(uploadKey);
+        const confirmOverwrite = typeof root.confirm === "function" && root.confirm(
+          "云端数据已被其他设备更新。\n\n点击“确定”将用本机数据强制覆盖云端；点击“取消”可先下载同步。"
+        );
+        if (!confirmOverwrite) {
+          throw createError("已取消上传，请先下载同步", "SYNC_CONFLICT");
+        }
+        response = await requestUpload(snapshot, uploadKey, { force: true });
+      }
+
+      const data = await readResponseData(response);
+      if (!response.ok) {
+        throw createError(
+          messageForResponse(response, data, "上传同步失败"),
+          data && data.code ? data.code : "UPLOAD_FAILED"
+        );
+      }
+
+      VT.syncKeyStore.setUploadKey(uploadKey);
+      const etag = responseHeader(response, "etag") || (data && data.etag);
+      if (etag) VT.syncKeyStore.setCloudEtag(etag);
+      return data || { ok: true };
+    }
+
+    async function download() {
+      assertAvailable();
+      let response;
+      try {
+        response = await root.fetch(endpoint(), {
+          method: "GET",
+          headers: { "Accept": "application/json" },
+          cache: "no-store",
+          credentials: "same-origin"
+        });
+      } catch (error) {
+        throw createError("无法连接同步服务", "NETWORK_ERROR");
+      }
+
+      const data = await readResponseData(response);
+      if (!response.ok) {
+        if (response.status === 404) VT.syncKeyStore.clearCloudEtag();
+        throw createError(
+          messageForResponse(response, data, "下载同步失败"),
+          data && data.code ? data.code : "DOWNLOAD_FAILED"
+        );
+      }
+      if (!data || typeof data !== "object") {
+        throw createError("下载的数据不是有效的 Vocabtrim 快照", "INVALID_DOWNLOAD");
+      }
+      stageDownloadedEtag(data, responseHeader(response, "etag"));
+      return data;
+    }
+
+    return Object.freeze({ upload, download });
+  }
+
+  const defaultAdapter = createCloudflareAdapter();
+
+  function resolveAdapter() {
+    const custom = root.VOCABTRIM_SYNC_ADAPTER;
+    if (custom && typeof custom.upload === "function" && typeof custom.download === "function") return custom;
+    return defaultAdapter;
+  }
+
+  VT.syncAdapter = Object.freeze({ createCloudflareAdapter, resolveAdapter });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineSyncService(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+
+  function createSyncService(options) {
+    const getSnapshot = options.getSnapshot;
+    const replaceSnapshot = options.replaceSnapshot;
+
+    async function uploadAll() {
+      const snapshot = getSnapshot();
+      await VT.syncAdapter.resolveAdapter().upload(snapshot);
+      return snapshot;
+    }
+
+    async function downloadAll() {
+      const raw = await VT.syncAdapter.resolveAdapter().download();
+      const snapshot = VT.snapshot.normalizeSnapshot(raw);
+      if (!snapshot) throw new Error("下载的数据不是有效的 Vocabtrim 快照");
+      replaceSnapshot(snapshot);
+      return snapshot;
+    }
+
+    return Object.freeze({ uploadAll, downloadAll });
+  }
+
+  VT.syncService = Object.freeze({ create: createSyncService });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineStore(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+
+  function createStore(initialSnapshot) {
+    const normalized = VT.snapshot.normalizeSnapshot(initialSnapshot) || VT.snapshot.createEmptySnapshot();
+    const data = {
+      lists: normalized.lists,
+      settings: normalized.settings,
+      savedAt: normalized.savedAt,
+      revision: 0
+    };
+    const ui = {
+      screen: "list",
+      listId: "",
+      index: 0,
+      details: false,
+      detailsHiding: false,
+      detailsReturnStartY: -24,
+      detailsReturnEndY: 0,
+      detailsToken: 0,
+      marking: "",
+      markToken: 0,
+      moreOpen: false,
+      moreOpenByClick: false,
+      moreHoverSuppressed: false,
+      moreSuppressTimer: 0,
+      openingId: "",
+      renamingId: "",
+      renameDraft: null,
+      notice: "",
+      error: "",
+      noticeTimer: 0,
+      noticeCloseTimer: 0,
+      noticeClosing: false,
+      syncBusy: ""
+    };
+
+    function replaceData(snapshot) {
+      const value = VT.snapshot.normalizeSnapshot(snapshot);
+      if (!value) throw new Error("无效快照");
+      data.lists = value.lists;
+      data.settings = value.settings;
+      data.savedAt = value.savedAt;
+      data.revision += 1;
+      resetWorkspace();
+    }
+
+    function resetWorkspace() {
+      ui.screen = "list";
+      ui.listId = "";
+      ui.index = 0;
+      ui.details = false;
+      ui.detailsHiding = false;
+      ui.marking = "";
+      ui.moreOpen = false;
+      ui.openingId = "";
+      ui.renamingId = "";
+      ui.renameDraft = null;
+      ui.detailsToken += 1;
+      ui.markToken += 1;
+    }
+
+    return Object.freeze({ data, ui, replaceData, resetWorkspace });
+  }
+
+  VT.store = Object.freeze({ create: createStore });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineListOperations(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const { clone, uid } = VT.utils;
+  const { stem, getHeadword } = VT.wordList;
+
+  function uniqueName(lists, name) {
+    const names = new Set(lists.map((list) => list.name));
+    if (!names.has(name)) return name;
+    const base = stem(name);
+    let number = 2;
+    while (names.has(base + " (" + number + ").json")) number += 1;
+    return base + " (" + number + ").json";
+  }
+
+  function createImportedList(lists, filename, imported) {
+    return {
+      id: uid(),
+      name: uniqueName(lists, filename),
+      records: imported.records,
+      shape: imported.shape,
+      statuses: imported.records.map(() => ""),
+      cursor: 0,
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function createCopy(lists, source) {
+    return {
+      id: uid(),
+      name: uniqueName(lists, stem(source.name) + " 副本.json"),
+      records: clone(source.records),
+      shape: clone(source.shape),
+      statuses: source.records.map(() => ""),
+      cursor: 0,
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function produceList(lists, source) {
+    const records = source.records.filter((_, index) => source.statuses[index] === "keep");
+    return {
+      id: uid(),
+      name: uniqueName(lists, stem(source.name) + "-新.json"),
+      records: clone(records),
+      shape: clone(source.shape),
+      statuses: records.map(() => ""),
+      cursor: 0,
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function reorder(list, mode, currentIndex) {
+    const currentRecord = list.records[currentIndex];
+    const entries = list.records.map((record, index) => ({ record, status: list.statuses[index] || "" }));
+    if (mode === "alpha") {
+      let collator;
+      try { collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" }); } catch (error) { collator = null; }
+      entries.sort((left, right) => {
+        const a = getHeadword(left.record);
+        const b = getHeadword(right.record);
+        return collator ? collator.compare(a, b) : a.toLowerCase().localeCompare(b.toLowerCase());
+      });
+    } else {
+      for (let index = entries.length - 1; index > 0; index -= 1) {
+        const randomIndex = Math.floor(Math.random() * (index + 1));
+        [entries[index], entries[randomIndex]] = [entries[randomIndex], entries[index]];
+      }
+    }
+    list.records = entries.map((entry) => entry.record);
+    list.statuses = entries.map((entry) => entry.status);
+    const nextIndex = list.records.indexOf(currentRecord);
+    list.cursor = nextIndex >= 0 ? nextIndex : 0;
+    list.updatedAt = new Date().toISOString();
+    return list.cursor;
+  }
+
+  VT.listOperations = Object.freeze({ uniqueName, createImportedList, createCopy, produceList, reorder });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineView(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const { escapeHTML } = VT.utils;
+  const { displayName, getHeadword, getDetails } = VT.wordList;
+
+  function phone(value) {
+    if (!value) return "—";
+    return value.charAt(0) === "/" && value.charAt(value.length - 1) === "/" ? value : "/" + value + "/";
+  }
+
+  function detailsMarkup(record) {
+    const details = getDetails(record);
+    const definitions = details.definitions.length
+      ? details.definitions.map((item) => '<div class="definition"><span>' + escapeHTML(item.pos || "释义") + '</span><div>' +
+          (item.chinese ? '<p>' + escapeHTML(item.chinese) + '</p>' : "") +
+          (item.english ? '<p class="english">' + escapeHTML(item.english) + '</p>' : "") +
+        '</div></div>').join("")
+      : '<p class="definition">该词条未提供释义</p>';
+    return '<div class="phonetics">' +
+      '<p><span>英</span>' + escapeHTML(phone(details.uk)) + '</p>' +
+      '<p><span>美</span>' + escapeHTML(phone(details.us)) + '</p>' +
+      '</div><div class="definitions">' + definitions + '</div>';
+  }
+
+  function renderToast(ui) {
+    const leaving = ui.noticeClosing ? " is-leaving" : "";
+    if (ui.error) return '<div class="notice error' + leaving + '" data-action="dismiss" role="alert" aria-live="assertive">' + escapeHTML(ui.error) + '</div>';
+    if (ui.notice) return '<div class="notice' + leaving + '" data-action="dismiss" role="status" aria-live="polite">' + escapeHTML(ui.notice) + '</div>';
+    return "";
+  }
+
+  function renderRenameDialog(data, ui) {
+    if (!ui.renamingId) return "";
+    const list = data.lists.find((item) => item.id === ui.renamingId);
+    if (!list) return "";
+    const value = ui.renameDraft == null ? displayName(list.name) : ui.renameDraft;
+    return '<div class="rename-backdrop"><section class="rename-dialog" role="dialog" aria-modal="true" aria-labelledby="rename-dialog-title">' +
+      '<h2 id="rename-dialog-title">重命名</h2>' +
+      '<input id="rename-dialog-input" type="text" value="' + escapeHTML(value) + '" maxlength="160" autocomplete="off" aria-label="新词表名称">' +
+      '<div class="rename-dialog-actions"><button data-action="cancel-rename">取消</button><button class="rename-confirm" data-action="confirm-rename">确定</button></div>' +
+      '</section></div>';
+  }
+
+  function renderList(data, ui) {
+    const rows = data.lists.slice().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).map((list) => {
+      const kept = list.statuses.filter((status) => status === "keep").length;
+      const crossed = list.statuses.filter((status) => status === "crossed").length;
+      return '<article class="list-row" data-list-id="' + escapeHTML(list.id) + '" tabindex="0" role="button" aria-label="打开' + escapeHTML(displayName(list.name)) + '">' +
+        '<div class="list-title"><h2 class="list-name">' + escapeHTML(displayName(list.name)) + '</h2>' +
+        '<p class="list-meta">' + list.records.length.toLocaleString("zh-CN") + ' 词' + (kept || crossed ? ' · 保留 ' + kept + ' · 去除 ' + crossed : "") + '</p></div>' +
+        '<div class="list-actions">' +
+        '<button data-action="copy">创建副本</button>' +
+        '<button data-action="rename">重命名</button>' +
+        '<button data-action="export">导出</button>' +
+        '<button class="delete-action" data-action="delete">删除</button>' +
+        '</div></article>';
+    }).join("");
+    const busy = ui.syncBusy ? " disabled" : "";
+    return '<div class="shell"><header class="topbar">' +
+  '<div class="brand">词表速筛</div>' +
+  '<div class="topbar-actions">' +
+  '<button class="topbar-action" data-action="upload"' + busy + '>上传同步</button>' +
+  '<button class="topbar-action" data-action="download"' + busy + '>下载同步</button>' +
+  '<button class="topbar-action" data-action="import">本地导入</button>' +
+  '</div></header><main class="page">' +
+      (rows ? '<section class="list">' + rows + '</section>' : '<section class="empty"><p>暂无词表</p></section>') +
+      '</main>' + renderRenameDialog(data, ui) + renderToast(ui) + '</div>';
+  }
+
+  function currentWordClass(list, ui) {
+    const status = list && list.statuses[ui.index] ? list.statuses[ui.index] : "";
+    const classes = ["word"];
+    if (status === "keep") classes.push("is-kept");
+    if (status === "crossed") classes.push("is-crossed");
+    if (ui.marking === "crossed" && status === "crossed") classes.push("is-animating");
+    return classes.join(" ");
+  }
+
+  function formatMotionDuration(value) {
+    return Number(value) === 0 ? "即时" : Number(value) + " 毫秒";
+  }
+
+  function renderWorkspace(data, ui) {
+    const list = data.lists.find((item) => item.id === ui.listId);
+    if (!list || !list.records.length) return renderList(data, ui);
+    ui.index = Math.max(0, Math.min(ui.index, list.records.length - 1));
+    const current = list.records[ui.index];
+    const disabled = ui.marking || ui.detailsHiding;
+    const progress = '<div class="progress-line range-wrap"><span class="progress-name">' + escapeHTML(displayName(list.name)) + '</span>' +
+      '<input id="open-range" type="range" min="0" max="' + Math.max(list.records.length - 1, 0) + '" value="' + ui.index + '"' + (list.records.length <= 1 || disabled ? " disabled" : "") + '>' +
+      '<span id="range-count">' + (ui.index + 1) + ' / ' + list.records.length + '</span></div>';
+    const morePanel = ui.moreOpen ? '<div class="more-panel"><div class="more-actions">' +
+      '<button data-action="toggle-default-details">' + (data.settings.defaultDetails ? "默认隐藏音义" : "默认显示音义") + '</button>' +
+      '<button data-action="sort-alpha">词序按字母重整</button>' +
+      '<button data-action="shuffle-order">词序打乱</button>' +
+      '<button data-action="clear-all">清空全部标记</button>' +
+      '<button data-action="mark-unmarked-keep">保留全部未标记</button>' +
+      '<button data-action="mark-unmarked-cross">去除全部未标记</button>' +
+      '<button data-action="mark-all-keep">保留全部</button>' +
+      '<button data-action="mark-all-cross">去除全部</button>' +
+      '</div>' +
+      '<label class="motion-control" for="keep-duration"><span class="motion-control-head"><span>「保留」动效时长</span><output id="keep-duration-value" class="motion-value">' + formatMotionDuration(data.settings.keepDuration) + '</output></span><input id="keep-duration" data-motion="keep" type="range" min="0" max="1000" step="5" value="' + data.settings.keepDuration + '"></label>' +
+      '<label class="motion-control" for="cross-duration"><span class="motion-control-head"><span>「去除」动效时长</span><output id="cross-duration-value" class="motion-value">' + formatMotionDuration(data.settings.crossDuration) + '</output></span><input id="cross-duration" data-motion="cross" type="range" min="0" max="1000" step="5" value="' + data.settings.crossDuration + '"></label></div>' : "";
+    const more = '<div class="more-menu"><button class="more-button" data-action="toggle-more" aria-expanded="' + (ui.moreOpen ? "true" : "false") + '">更多</button>' + morePanel + '</div>';
+    const wordAreaClass = ["word-area", ui.details ? "has-details" : "", ui.details && ui.detailsHiding ? "is-hiding" : "", ui.details && ui.marking ? "is-marking" : "", ui.details && ui.marking === "crossed" ? "is-cross-marking" : ""].filter(Boolean).join(" ");
+    const wordAreaStyle = ui.detailsHiding ? ' style="--word-return-start:' + ui.detailsReturnStartY + 'px;--word-return-end:' + ui.detailsReturnEndY + 'px"' : "";
+    const wordContent = '<section class="' + wordAreaClass + '"' + wordAreaStyle + '><div class="word-wrap"><h1 id="current-word" class="' + currentWordClass(list, ui) + ' is-clickable" tabindex="0" role="button" aria-label="复制单词">' + escapeHTML(getHeadword(current)) + '</h1></div>' +
+      '<div id="definition-panel" class="details-panel"' + (ui.details ? "" : " hidden") + '>' + (ui.details ? detailsMarkup(current) : "") + '</div></section>';
+    const fixed = '<div class="fixed-actions"><button data-action="next"' + (ui.index >= list.records.length - 1 || disabled ? " disabled" : "") + '>下个</button>' +
+      '<button data-action="previous"' + (ui.index <= 0 || disabled ? " disabled" : "") + '>上个</button>' +
+      '<button data-action="details"' + (disabled ? " disabled" : "") + '>音义</button>' +
+      '<button data-action="cross"' + (disabled ? " disabled" : "") + '>去除</button>' +
+      '<button data-action="keep"' + (disabled ? " disabled" : "") + '>保留</button></div>';
+    return '<div class="shell"><main class="page workspace-page"><div class="workspace-top">' +
+      '<button class="back-button" data-action="back">退出</button>' + more +
+      '<button class="produce-button" data-action="produce">产出新词表</button></div>' +
+      '<section class="progress-area">' + progress + '</section>' + wordContent + '</main>' + fixed + renderToast(ui) + '</div>';
+  }
+
+  function render(data, ui) {
+    return ui.screen === "list" ? renderList(data, ui) : renderWorkspace(data, ui);
+  }
+
+  VT.view = Object.freeze({ render, detailsMarkup, currentWordClass, formatMotionDuration });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function defineAppController(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const { text, normalizeDuration } = VT.utils;
+  const { displayName, stem, parseWordList, serializeWordList, getHeadword } = VT.wordList;
+
+  function createController(options) {
+    const app = options.app;
+    const fileInput = options.fileInput;
+    const store = options.store;
+    const localStore = options.localStore;
+    const data = store.data;
+    const ui = store.ui;
+    const canHover = typeof root.matchMedia === "function" && root.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+    const syncService = VT.syncService.create({
+      getSnapshot() {
+        persist();
+        return VT.snapshot.createSnapshot(data, data.savedAt);
+      },
+      replaceSnapshot(snapshot) {
+        store.replaceData(snapshot);
+        localStore.save(VT.snapshot.createSnapshot(data, data.savedAt));
+        applyMotionSettings();
+      }
+    });
+
+    function getList() {
+      return data.lists.find((list) => list.id === ui.listId) || null;
+    }
+
+    function clampIndex(list, value) {
+      const numeric = Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0;
+      return Math.max(0, Math.min(numeric, Math.max(list.records.length - 1, 0)));
+    }
+
+    function applyMotionSettings() {
+      if (!root.document || !root.document.documentElement) return;
+      root.document.documentElement.style.setProperty("--keep-motion-duration", data.settings.keepDuration + "ms");
+      root.document.documentElement.style.setProperty("--cross-motion-duration", data.settings.crossDuration + "ms");
+      root.document.documentElement.style.setProperty("--details-motion-duration", VT.config.detailsToggleDuration + "ms");
+    }
+
+    function persist() {
+      data.savedAt = Math.max(Date.now(), Number(data.savedAt || 0) + 1);
+      data.revision += 1;
+      const snapshot = VT.snapshot.createSnapshot(data, data.savedAt);
+      localStore.save(snapshot);
+      return snapshot;
+    }
+
+    function render() {
+      app.innerHTML = VT.view.render(data, ui);
+      const renameInput = root.document.getElementById("rename-dialog-input");
+      if (renameInput) {
+        renameInput.focus();
+        renameInput.select();
+      }
+    }
+
+    function cleanNoticeMessage(message) {
+      return String(message == null ? "" : message).replace(/[。．.]+$/g, "").trim();
+    }
+
+    function showNotice(message, isError) {
+      const clean = cleanNoticeMessage(message);
+      root.clearTimeout(ui.noticeTimer);
+      root.clearTimeout(ui.noticeCloseTimer);
+      ui.notice = isError ? "" : clean;
+      ui.error = isError ? clean : "";
+      ui.noticeClosing = false;
+      ui.noticeTimer = root.setTimeout(dismissNotice, 2700);
+      render();
+    }
+
+    function dismissNotice() {
+      root.clearTimeout(ui.noticeTimer);
+      if ((!ui.notice && !ui.error) || ui.noticeClosing) return;
+      ui.noticeClosing = true;
+      render();
+      ui.noticeCloseTimer = root.setTimeout(() => {
+        ui.notice = "";
+        ui.error = "";
+        ui.noticeClosing = false;
+        ui.noticeCloseTimer = 0;
+        render();
+      }, 220);
+    }
+
+    function closeMore(suppressHover) {
+      ui.moreOpen = false;
+      ui.moreOpenByClick = false;
+      root.clearTimeout(ui.moreSuppressTimer);
+      ui.moreSuppressTimer = 0;
+      ui.moreHoverSuppressed = Boolean(suppressHover);
+      if (suppressHover) {
+        ui.moreSuppressTimer = root.setTimeout(() => {
+          ui.moreHoverSuppressed = false;
+          ui.moreSuppressTimer = 0;
+        }, 120);
+      }
+    }
+
+    function resetWorkspace() {
+      store.resetWorkspace();
+      closeMore(false);
+    }
+
+    function rememberPosition(list, value, shouldPersist) {
+      if (!list) return;
+      list.cursor = clampIndex(list, value);
+      if (shouldPersist) persist();
+    }
+
+    function enterList(id) {
+      const list = data.lists.find((item) => item.id === id);
+      if (!list || !list.records.length) {
+        ui.openingId = "";
+        showNotice("这个词表没有词条", true);
+        return;
+      }
+      ui.openingId = "";
+      ui.listId = id;
+      ui.screen = "workspace";
+      ui.index = clampIndex(list, list.cursor);
+      ui.details = data.settings.defaultDetails;
+      ui.detailsHiding = false;
+      ui.detailsReturnStartY = -24;
+      ui.detailsReturnEndY = 0;
+      ui.detailsToken += 1;
+      ui.marking = "";
+      closeMore(false);
+      ui.markToken += 1;
+      render();
+    }
+
+    function openList(id, row) {
+      if (ui.openingId) return;
+      const list = data.lists.find((item) => item.id === id);
+      if (!list) return;
+      if (!list.records.length) {
+        showNotice("这个词表没有词条", true);
+        return;
+      }
+      ui.openingId = id;
+      if (row) row.classList.add("is-opening");
+      root.setTimeout(() => {
+        if (ui.openingId === id && ui.screen === "list") enterList(id);
+      }, 250);
+    }
+
+    function leaveOpen() {
+      const list = getList();
+      if (list) rememberPosition(list, ui.index, true);
+      resetWorkspace();
+      render();
+    }
+
+    function beginRename(id) {
+      const list = data.lists.find((item) => item.id === id);
+      if (!list) return;
+      ui.renamingId = id;
+      ui.renameDraft = displayName(list.name);
+      render();
+    }
+
+    function cancelRename() {
+      if (!ui.renamingId) return;
+      ui.renamingId = "";
+      ui.renameDraft = null;
+      render();
+    }
+
+    function commitRename() {
+      if (!ui.renamingId) return;
+      const list = data.lists.find((item) => item.id === ui.renamingId);
+      const input = root.document.getElementById("rename-dialog-input");
+      const value = input ? input.value : ui.renameDraft;
+      if (!list) return cancelRename();
+      const clean = text(value).replace(/\.json$/i, "").trim();
+      if (!clean) return showNotice("词表名称不能为空", true);
+      const nextName = clean + ".json";
+      const duplicate = data.lists.some((item) => item.id !== list.id && item.name.toLowerCase() === nextName.toLowerCase());
+      if (duplicate) return showNotice("已经有同名词表", true);
+      list.name = nextName;
+      list.updatedAt = new Date().toISOString();
+      ui.renamingId = "";
+      ui.renameDraft = null;
+      persist();
+      render();
+      showNotice("已重命名为：" + clean);
+    }
+
+    function deleteList(id) {
+      const index = data.lists.findIndex((item) => item.id === id);
+      if (index < 0) return;
+      const list = data.lists[index];
+      if (!root.confirm("确定删除“" + displayName(list.name) + "”吗？")) return;
+      data.lists.splice(index, 1);
+      persist();
+      render();
+      showNotice("已删除：" + displayName(list.name));
+    }
+
+    function createCopy(id) {
+      const source = data.lists.find((list) => list.id === id);
+      if (!source) return;
+      const copy = VT.listOperations.createCopy(data.lists, source);
+      data.lists.unshift(copy);
+      persist();
+      render();
+      showNotice("已创建副本：" + displayName(copy.name));
+    }
+
+    function downloadBlob(content, filename, type) {
+      const blob = new Blob([content], { type: type || "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = root.document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      root.document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      root.setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+
+    function exportList(id) {
+      const list = data.lists.find((item) => item.id === id);
+      if (!list) return;
+      downloadBlob(serializeWordList(list.records, list.shape), list.name);
+      showNotice("已导出：" + displayName(list.name));
+    }
+
+    function importFile(file) {
+      if (!file) return;
+      if (!/\.json$/i.test(file.name)) return showNotice("请选择 .json 词表文件", true);
+      file.text().then((raw) => {
+        const imported = parseWordList(raw);
+        if (!imported.records.length) throw new Error("词表中没有可用词条");
+        const list = VT.listOperations.createImportedList(data.lists, file.name, imported);
+        data.lists.unshift(list);
+        persist();
+        resetWorkspace();
+        render();
+        showNotice("已导入：" + displayName(list.name));
+      }).catch((error) => showNotice(error && error.message ? error.message : "无法读取这个词表", true));
+    }
+
+    function produceList() {
+      const list = getList();
+      if (!list) return;
+      const output = VT.listOperations.produceList(data.lists, list);
+      if (!output.records.length) return showNotice("请至少保留一个词");
+      data.lists.unshift(output);
+      persist();
+      resetWorkspace();
+      render();
+      showNotice("已产出新词表：" + displayName(output.name));
+    }
+
+    function previousWord() {
+      const list = getList();
+      if (!list || ui.marking || ui.detailsHiding || ui.index <= 0) return;
+      ui.index -= 1;
+      rememberPosition(list, ui.index, true);
+      ui.detailsToken += 1;
+      ui.details = data.settings.defaultDetails;
+      render();
+    }
+
+    function nextWord() {
+      const list = getList();
+      if (!list || ui.marking || ui.detailsHiding || ui.index >= list.records.length - 1) return;
+      ui.index += 1;
+      rememberPosition(list, ui.index, true);
+      ui.detailsToken += 1;
+      ui.details = data.settings.defaultDetails;
+      render();
+    }
+
+    function markCurrent(status) {
+      const list = getList();
+      if (!list || ui.screen !== "workspace" || ui.marking || ui.detailsHiding || ui.index >= list.records.length) return;
+      const markedIndex = ui.index;
+      list.statuses[markedIndex] = status;
+      list.updatedAt = new Date().toISOString();
+      list.cursor = clampIndex(list, markedIndex + 1);
+      ui.marking = status;
+      const token = ++ui.markToken;
+      persist();
+      render();
+      root.setTimeout(() => {
+        if (ui.listId !== list.id || ui.screen !== "workspace" || ui.marking !== status || ui.markToken !== token) return;
+        ui.index = clampIndex(list, markedIndex + 1);
+        rememberPosition(list, ui.index, false);
+        ui.marking = "";
+        ui.detailsHiding = false;
+        ui.detailsToken += 1;
+        ui.details = data.settings.defaultDetails;
+        render();
+      }, status === "crossed" ? data.settings.crossDuration : data.settings.keepDuration);
+    }
+
+    function markAll(status, onlyUnmarked) {
+      const list = getList();
+      if (!list || !list.records.length || ui.marking) return;
+      let changed = 0;
+      list.statuses = list.records.map((_, index) => {
+        const current = list.statuses[index] || "";
+        if (onlyUnmarked && current) return current;
+        if (current !== status) changed += 1;
+        return status;
+      });
+      list.cursor = clampIndex(list, ui.index);
+      list.updatedAt = new Date().toISOString();
+      ui.details = data.settings.defaultDetails;
+      closeMore(true);
+      ui.markToken += 1;
+      persist();
+      render();
+      const message = status === "" ? "已清空全部标记" : !changed && onlyUnmarked ? "没有未标记的词" : onlyUnmarked ? status === "keep" ? "已保留全部未标记词" : "已去除全部未标记词" : status === "keep" ? "已全部标记为保留" : "已全部标记为去除";
+      showNotice(message);
+    }
+
+    function reorderCurrentList(mode) {
+      const list = getList();
+      if (!list || list.records.length < 2 || ui.marking || ui.detailsHiding) return;
+      ui.index = VT.listOperations.reorder(list, mode, ui.index);
+      ui.details = data.settings.defaultDetails;
+      closeMore(true);
+      persist();
+      render();
+      showNotice(mode === "alpha" ? "已按字母重整词序" : "已打乱词序");
+    }
+
+    function toggleDefaultDetails() {
+      data.settings.defaultDetails = !data.settings.defaultDetails;
+      ui.details = Boolean(data.settings.defaultDetails && getList());
+      ui.detailsToken += 1;
+      closeMore(true);
+      persist();
+      render();
+    }
+
+    function getTranslateY(element) {
+      if (!element || typeof root.getComputedStyle !== "function") return -24;
+      const transform = root.getComputedStyle(element).transform;
+      if (!transform || transform === "none") return 0;
+      try {
+        if (typeof root.DOMMatrixReadOnly === "function") return new root.DOMMatrixReadOnly(transform).m42;
+      } catch (error) {
+        // 继续使用字符串解析。
+      }
+      const match = transform.match(/^matrix(3d)?\((.+)\)$/);
+      if (!match) return -24;
+      const values = match[2].split(",").map(Number);
+      const value = match[1] ? values[13] : values[5];
+      return Number.isFinite(value) ? value : -24;
+    }
+
+    function measureDetailsReturn() {
+      const word = root.document.getElementById("current-word");
+      const area = word && word.closest(".word-area");
+      const wrap = word && word.parentElement;
+      if (!word || !area || !wrap || typeof area.getBoundingClientRect !== "function") {
+        return { start: -24, end: 0 };
+      }
+      const wordRect = word.getBoundingClientRect();
+      const areaRect = area.getBoundingClientRect();
+      const style = root.getComputedStyle(area);
+      const paddingTop = parseFloat(style.paddingTop) || 0;
+      const paddingBottom = parseFloat(style.paddingBottom) || 0;
+      const minimumHeight = parseFloat(style.minHeight) || areaRect.height;
+      const finalHeight = Math.max(minimumHeight, paddingTop + wordRect.height + paddingBottom);
+      const finalCenter = areaRect.top + paddingTop + (finalHeight - paddingTop - paddingBottom) / 2;
+      const currentCenter = wordRect.top + wordRect.height / 2;
+      const start = getTranslateY(wrap);
+      return { start, end: start + finalCenter - currentCenter };
+    }
+
+    function disableWorkspaceControls() {
+      const range = root.document.getElementById("open-range");
+      if (range) range.disabled = true;
+      app.querySelectorAll(".fixed-actions button").forEach((button) => { button.disabled = true; });
+    }
+
+    function toggleDetails() {
+      const list = getList();
+      if (!list || ui.screen !== "workspace" || ui.marking || ui.index >= list.records.length || ui.detailsHiding) return;
+      if (!ui.details) {
+        ui.details = true;
+        ui.detailsReturnStartY = -24;
+        ui.detailsReturnEndY = 0;
+        ui.detailsToken += 1;
+        render();
+        return;
+      }
+      const motion = measureDetailsReturn();
+      ui.detailsReturnStartY = motion.start;
+      ui.detailsReturnEndY = motion.end;
+      ui.detailsHiding = true;
+      const token = ++ui.detailsToken;
+      const currentWord = root.document.getElementById("current-word");
+      const area = currentWord && currentWord.closest(".word-area");
+      if (!area) return;
+      area.style.setProperty("--word-return-start", ui.detailsReturnStartY + "px");
+      area.style.setProperty("--word-return-end", ui.detailsReturnEndY + "px");
+      void area.offsetWidth;
+      area.classList.add("is-hiding");
+      disableWorkspaceControls();
+      root.setTimeout(() => {
+        if (ui.screen !== "workspace" || !ui.detailsHiding || ui.detailsToken !== token) return;
+        ui.details = false;
+        ui.detailsHiding = false;
+        ui.detailsReturnStartY = -24;
+        ui.detailsReturnEndY = 0;
+        render();
+      }, VT.config.detailsToggleDuration);
+    }
+
+    function toggleMore() {
+      if (ui.moreOpen && ui.moreOpenByClick) closeMore(true);
+      else {
+        root.clearTimeout(ui.moreSuppressTimer);
+        ui.moreOpen = true;
+        ui.moreOpenByClick = true;
+        ui.moreHoverSuppressed = false;
+      }
+      render();
+    }
+
+    function updateRangePreview(value) {
+      const list = getList();
+      const range = root.document.getElementById("open-range");
+      if (!list || !range) return;
+      ui.index = clampIndex(list, value);
+      rememberPosition(list, ui.index, false);
+      ui.detailsHiding = false;
+      ui.detailsToken += 1;
+      ui.detailsReturnStartY = -24;
+      ui.detailsReturnEndY = 0;
+      ui.details = data.settings.defaultDetails;
+      const word = root.document.getElementById("current-word");
+      const panel = root.document.getElementById("definition-panel");
+      const count = root.document.getElementById("range-count");
+      const area = word ? word.closest(".word-area") : null;
+      const record = list.records[ui.index];
+      if (!record || !word || !area) {
+        render();
+        return;
+      }
+      word.textContent = getHeadword(record);
+      word.className = VT.view.currentWordClass(list, ui) + " is-clickable";
+      area.className = ui.details ? "word-area has-details" : "word-area";
+      if (panel) {
+        panel.innerHTML = ui.details ? VT.view.detailsMarkup(record) : "";
+        panel.hidden = !ui.details;
+      }
+      if (count) count.textContent = (ui.index + 1) + " / " + list.records.length;
+      const previous = app.querySelector('[data-action="previous"]');
+      const next = app.querySelector('[data-action="next"]');
+      const details = app.querySelector('[data-action="details"]');
+      const keep = app.querySelector('[data-action="keep"]');
+      const cross = app.querySelector('[data-action="cross"]');
+      if (previous) previous.disabled = ui.index <= 0 || Boolean(ui.marking || ui.detailsHiding);
+      if (next) next.disabled = ui.index >= list.records.length - 1 || Boolean(ui.marking || ui.detailsHiding);
+      if (details) details.disabled = Boolean(ui.marking || ui.detailsHiding);
+      if (keep) keep.disabled = Boolean(ui.marking || ui.detailsHiding);
+      if (cross) cross.disabled = Boolean(ui.marking || ui.detailsHiding);
+    }
+
+    function setMotionDuration(kind, value, shouldPersist) {
+      const key = kind === "keep" ? "keepDuration" : "crossDuration";
+      data.settings[key] = normalizeDuration(value, data.settings[key]);
+      applyMotionSettings();
+      const output = root.document.getElementById(kind + "-duration-value");
+      if (output) output.textContent = VT.view.formatMotionDuration(data.settings[key]);
+      if (shouldPersist) persist();
+    }
+
+    function legacyCopy(value) {
+      const textarea = root.document.createElement("textarea");
+      textarea.value = value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      root.document.body.appendChild(textarea);
+      textarea.select();
+      const copied = typeof root.document.execCommand === "function" && root.document.execCommand("copy");
+      textarea.remove();
+      if (!copied) throw new Error("copy failed");
+    }
+
+    function copyCurrentWord() {
+      const list = getList();
+      if (!list || ui.screen !== "workspace" || ui.marking || ui.detailsHiding) return;
+      const word = getHeadword(list.records[ui.index]);
+      const clipboard = root.navigator && root.navigator.clipboard;
+      const promise = clipboard && typeof clipboard.writeText === "function" ? clipboard.writeText(word).catch(() => legacyCopy(word)) : Promise.resolve().then(() => legacyCopy(word));
+      promise.then(() => showNotice("已复制：" + word)).catch(() => showNotice("无法复制这个单词", true));
+    }
+
+    async function uploadAll() {
+      if (ui.syncBusy) return;
+      ui.syncBusy = "upload";
+      render();
+      try {
+        await syncService.uploadAll();
+        ui.syncBusy = "";
+        showNotice("已上传全部词表");
+      } catch (error) {
+        ui.syncBusy = "";
+        showNotice(error && error.message ? error.message : "上传失败", true);
+      }
+    }
+
+    async function downloadAll() {
+      if (ui.syncBusy) return;
+      const adapter = VT.syncAdapter.resolveAdapter();
+      if (adapter === null) return;
+      ui.syncBusy = "download";
+      render();
+      try {
+        const raw = await adapter.download();
+        const snapshot = VT.snapshot.normalizeSnapshot(raw);
+        if (!snapshot) throw new Error("下载的数据不是有效的 Vocabtrim 快照");
+        if (!root.confirm("下载会用远端数据覆盖本机全部词表，确定继续吗？")) {
+          ui.syncBusy = "";
+          render();
+          return;
+        }
+        store.replaceData(snapshot);
+        localStore.save(VT.snapshot.createSnapshot(data, data.savedAt));
+        applyMotionSettings();
+        ui.syncBusy = "";
+        render();
+        showNotice("已下载全部词表");
+      } catch (error) {
+        ui.syncBusy = "";
+        showNotice(error && error.message ? error.message : "下载失败", true);
+      }
+    }
+
+    function handleAction(action, element) {
+      const row = element.closest("[data-list-id]");
+      const id = row ? row.getAttribute("data-list-id") : ui.listId;
+      const actions = {
+        import() { fileInput.value = ""; fileInput.click(); },
+        upload: uploadAll,
+        download: downloadAll,
+        home() { resetWorkspace(); render(); },
+        back: leaveOpen,
+        copy() { createCopy(id); },
+        rename() { beginRename(id); },
+        "confirm-rename": commitRename,
+        "cancel-rename": cancelRename,
+        delete() { deleteList(id); },
+        export() { exportList(id); },
+        produce: produceList,
+        "toggle-more": toggleMore,
+        "toggle-default-details": toggleDefaultDetails,
+        "sort-alpha"() { reorderCurrentList("alpha"); },
+        "shuffle-order"() { reorderCurrentList("shuffle"); },
+        "clear-all"() { markAll("", false); },
+        "mark-unmarked-keep"() { markAll("keep", true); },
+        "mark-unmarked-cross"() { markAll("crossed", true); },
+        "mark-all-keep"() { markAll("keep", false); },
+        "mark-all-cross"() { markAll("crossed", false); },
+        details: toggleDetails,
+        keep() { markCurrent("keep"); },
+        cross() { markCurrent("crossed"); },
+        next: nextWord,
+        previous: previousWord,
+        dismiss: dismissNotice
+      };
+      if (actions[action]) actions[action]();
+    }
+
+    function onClick(event) {
+      const actionElement = event.target.closest("[data-action]");
+      if (actionElement && app.contains(actionElement)) {
+        event.stopPropagation();
+        handleAction(actionElement.getAttribute("data-action"), actionElement);
+        return;
+      }
+      const word = event.target.closest("#current-word");
+      if (word) return copyCurrentWord();
+      const backdrop = event.target.closest(".rename-backdrop");
+      if (backdrop && event.target === backdrop) return cancelRename();
+      const row = event.target.closest(".list-row");
+      if (row && !event.target.closest("button, input, textarea, select")) openList(row.getAttribute("data-list-id"), row);
+    }
+
+    function onKeydown(event) {
+      if (event.target.id === "rename-dialog-input") {
+        if (event.key === "Enter") { event.preventDefault(); commitRename(); }
+        else if (event.key === "Escape") { event.preventDefault(); cancelRename(); }
+        return;
+      }
+      if ((event.key === "Enter" || event.key === " ") && event.target.id === "current-word") {
+        event.preventDefault();
+        copyCurrentWord();
+        return;
+      }
+      if ((event.key === "Enter" || event.key === " ") && event.target.classList.contains("list-row")) {
+        event.preventDefault();
+        openList(event.target.getAttribute("data-list-id"), event.target);
+      }
+    }
+
+    function onInput(event) {
+      if (event.target.id === "rename-dialog-input") ui.renameDraft = event.target.value;
+      else if (event.target.id === "open-range") updateRangePreview(event.target.value);
+      else if (event.target.hasAttribute("data-motion")) setMotionDuration(event.target.getAttribute("data-motion"), event.target.value, false);
+    }
+
+    function onChange(event) {
+      if (event.target.id === "open-range") {
+        const list = getList();
+        if (list) rememberPosition(list, ui.index, true);
+      } else if (event.target.hasAttribute("data-motion")) {
+        setMotionDuration(event.target.getAttribute("data-motion"), event.target.value, true);
+      }
+    }
+
+    function onMouseOver(event) {
+      if (!canHover) return;
+      const menu = event.target.closest(".more-menu");
+      if (!menu || (event.relatedTarget && menu.contains(event.relatedTarget)) || ui.moreHoverSuppressed || ui.moreOpen) return;
+      ui.moreOpen = true;
+      ui.moreOpenByClick = false;
+      render();
+    }
+
+    function onMouseOut(event) {
+      if (!canHover) return;
+      const menu = event.target.closest(".more-menu");
+      if (!menu || (event.relatedTarget && menu.contains(event.relatedTarget))) return;
+      closeMore(false);
+      render();
+    }
+
+    function onDocumentClick(event) {
+      if (!ui.moreOpen || (event.target.closest && event.target.closest(".more-menu"))) return;
+      closeMore(false);
+      render();
+    }
+
+    function hydrateFromDatabase() {
+      const revision = data.revision;
+      localStore.loadAsync().then((snapshot) => {
+        if (!snapshot || data.revision !== revision) return;
+        const current = VT.snapshot.createSnapshot(data, data.savedAt);
+        if (!VT.snapshot.isNewer(snapshot, current)) return;
+        store.replaceData(snapshot);
+        applyMotionSettings();
+        render();
+      }).catch(() => {});
+    }
+
+    function start() {
+      applyMotionSettings();
+      app.addEventListener("click", onClick);
+      app.addEventListener("keydown", onKeydown);
+      app.addEventListener("input", onInput);
+      app.addEventListener("change", onChange);
+      app.addEventListener("mouseover", onMouseOver);
+      app.addEventListener("mouseout", onMouseOut);
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (file) importFile(file);
+      });
+      root.document.addEventListener("click", onDocumentClick);
+      render();
+      hydrateFromDatabase();
+    }
+
+    return Object.freeze({ start, render, persist, showNotice, uploadAll, downloadAll });
+  }
+
+  VT.appController = Object.freeze({ create: createController });
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+    <script>
+(function boot(root) {
+  "use strict";
+  const VT = root.Vocabtrim;
+  const localStore = VT.localStore.create(root);
+  const store = VT.store.create(localStore.loadSync());
+  const controller = VT.appController.create({
+    app: root.document.getElementById("app"),
+    fileInput: root.document.getElementById("file-input"),
+    store,
+    localStore
+  });
+  root.VOCABTRIM_APP = Object.freeze({ store, controller, localStore });
+  controller.start();
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+</script>
+  </body>
+</html>

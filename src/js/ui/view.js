@@ -57,11 +57,13 @@
         '</div></article>';
     }).join("");
     const busy = ui.syncBusy ? " disabled" : "";
-    return '<div class="shell"><header class="topbar"><div class="topbar-actions">' +
-      '<button class="topbar-action" data-action="upload"' + busy + '>上传同步</button>' +
-      '<button class="topbar-action" data-action="download"' + busy + '>下载同步</button>' +
-      '<button class="topbar-action" data-action="import">本地导入</button>' +
-      '</div></header><main class="page">' +
+    return '<div class="shell"><header class="topbar">' +
+  '<div class="brand">词表速筛</div>' +
+  '<div class="topbar-actions">' +
+  '<button class="topbar-action" data-action="upload"' + busy + '>上传同步</button>' +
+  '<button class="topbar-action" data-action="download"' + busy + '>下载同步</button>' +
+  '<button class="topbar-action" data-action="import">本地导入</button>' +
+  '</div></header><main class="page">' +
       (rows ? '<section class="list">' + rows + '</section>' : '<section class="empty"><p>暂无词表</p></section>') +
       '</main>' + renderRenameDialog(data, ui) + renderToast(ui) + '</div>';
   }

@@ -1,16 +1,27 @@
-# vocabtrim-sync 开发基础
+# vocabtrim-sync
 
-这是基于 `vocabtrim-instant` 整理出的模块化基础，目标是继续开发“手动、全量、个人使用”的多端同步。
+基于 `vocabtrim-instant` 整理并实现的个人多端词表工具。
 
-## 直接使用
+## 同步行为
 
-打开预构建文件：
+- 不自动同步，也不在后台同步。
+- “上传同步”一次上传全部词表、记录、标记、游标和设置。
+- “下载同步”一次下载完整快照，经确认后覆盖本机全部词表。
+- 下载无需密钥；上传使用一把长期固定的个人密钥。
+- 多台设备共用同一把上传密钥，不登记设备。
+- 使用 R2 ETag 检查云端版本，避免旧设备直接覆盖新数据。
+- 冲突时由用户选择取消并先下载，或明确强制覆盖。
+- 云端保留当前快照和上传前的一个备份。
+
+## 运行方式
+
+本地功能仍可直接使用预构建文件：
 
 ```text
 dist/vocabtrim-sync.html
 ```
 
-未配置远端适配器时，原有本地功能可以正常使用；点击“上传同步”或“下载同步”会提示同步服务尚未配置。
+同步功能必须通过部署后的 HTTP/HTTPS 网址使用；`file://` 打开的单文件不会尝试连接云端。
 
 ## 开发
 
@@ -20,19 +31,38 @@ npm run build
 npm run serve
 ```
 
-然后访问 `http://localhost:4173/`。项目没有第三方运行时依赖，也不需要安装前端框架。
+构建会同时生成：
 
-## 重要设计
+```text
+dist/index.html
+dist/vocabtrim-sync.html
+```
 
-- 不自动同步。
-- 上传和下载都以一个完整快照为单位。
-- 不区分词表，不做逐词合并。
-- 下载经确认后整体覆盖本地全部词表。
-- 列表页左上角依次提供“上传同步”“下载同步”“本地导入”三个同款按钮；其余界面沿用原有结构、样式和文字。
-- 继续读取原项目的本地数据。
+`dist/index.html` 用于 Cloudflare Pages，`dist/vocabtrim-sync.html` 保留单文件使用方式。
 
-同步接入见 [`docs/SYNC_ADAPTER.md`](docs/SYNC_ADAPTER.md) 和 [`examples/sync-adapter.template.js`](examples/sync-adapter.template.js)，模块边界见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，验证结果见 [`docs/VALIDATION.md`](docs/VALIDATION.md)。
+本地模拟 Cloudflare Pages Functions：
+
+```bash
+cp .dev.vars.example .dev.vars
+# 编辑 .dev.vars，填写本地上传密钥
+npm run dev:cloudflare
+```
+
+## 云端结构
+
+- Cloudflare Pages：托管前端。
+- Pages Function：`functions/api/snapshot.js`。
+- R2 binding：`VOCABTRIM_DATA`。
+- 上传 Secret：`VOCABTRIM_UPLOAD_KEY`。
+- R2 当前对象：`snapshots/current.json`。
+- R2 上一版备份：`snapshots/previous.json`。
+
+详细协议见 [`docs/SYNC_PROTOCOL.md`](docs/SYNC_PROTOCOL.md)，部署步骤见 [`docs/CLOUDFLARE_DEPLOYMENT.md`](docs/CLOUDFLARE_DEPLOYMENT.md)。
+
+## 隐私边界
+
+按照当前设计，下载接口不要求密钥。因此，只要知道部署地址，就可能读取云端完整快照。上传和强制覆盖始终需要正确的上传密钥。
 
 ## 上游
 
-整理依据：`https://github.com/ADAROSATAS/vocabtrim-instant` 的 `vocabtrim-instant.html`。仓库在整理时未见明确许可证文件；在许可证或授权关系明确前，建议仅用于个人开发，不公开再分发。
+整理依据为 `ADAROSATAS/vocabtrim-instant`。仓库在整理时未见明确许可证文件；在许可证或授权关系明确前，建议仅用于个人开发，不公开再分发。

@@ -7,6 +7,7 @@ const files = [
   "src/js/model/wordlist.js",
   "src/js/model/snapshot.js",
   "src/js/storage/local-store.js",
+  "src/js/sync/key-store.js",
   "src/js/sync/adapter.js",
   "src/js/sync/service.js",
   "src/js/state/store.js",

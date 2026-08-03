@@ -1,42 +1,27 @@
-# 同步适配器契约
+# 同步适配器
 
-界面的“上传同步”和“下载同步”不会自动同步。每次点击只执行一次完整快照操作。
+默认适配器已经连接同源接口 `/api/snapshot`，无需再注入模板适配器。
 
-在应用启动前设置全局适配器：
+模块职责：
 
-```html
-<script>
+- `src/js/sync/key-store.js`：保存设备本地的上传密钥和云端 ETag。
+- `src/js/sync/adapter.js`：执行 GET/PUT、密钥重试、冲突确认和错误转换。
+- `src/js/sync/service.js`：继续以一个完整快照为单位调用适配器。
+- `functions/api/snapshot.js`：验证上传密钥，校验快照，并读写 R2。
+
+为测试或特殊部署保留了自定义覆盖入口：
+
+```js
 window.VOCABTRIM_SYNC_ADAPTER = {
-  async upload(snapshot) {
-    // 把 snapshot 作为一个整体写入远端。
-  },
-  async download() {
-    // 返回远端保存的完整 snapshot；不要返回单个词表。
-  }
+  async upload(snapshot) {},
+  async download() {}
 };
-</script>
 ```
 
-快照结构：
+也可以在应用启动前设置不同的同源或跨源接口：
 
-```json
-{
-  "format": "vocabtrim-snapshot",
-  "schemaVersion": 1,
-  "lists": [],
-  "settings": {
-    "keepDuration": 60,
-    "crossDuration": 205,
-    "defaultDetails": false
-  },
-  "savedAt": 1785580000000
-}
+```js
+window.VOCABTRIM_SYNC_ENDPOINT = "/another/snapshot-endpoint";
 ```
 
-## 约束
-
-- `upload(snapshot)` 必须上传全部词表、全部记录、全部标记、游标和设置。
-- `download()` 必须下载同样的完整快照。
-- 下载由用户确认后整体覆盖本机数据，不做自动合并。
-- 不要在页面加载、编辑、退出词表时调用远端接口。
-- 凭据和远端实现只放在适配器中，不应进入 UI、模型或本地存储模块。
+跨源接口需要由服务端自行正确配置 CORS；标准部署不需要该设置。

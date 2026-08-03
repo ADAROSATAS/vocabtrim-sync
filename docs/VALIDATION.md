@@ -1,12 +1,11 @@
 # 验证记录
 
-整理完成后执行了以下检查：
+本次同步实现完成后执行了以下检查：
 
-- `npm test`：8 项测试全部通过。
-- `npm run build`：成功生成 `dist/vocabtrim-sync.html`。
-- 对所有 `src/js/**/*.js` 执行 `node --check`：无语法错误。
-- Chromium 烟雾测试：构建后的单 HTML 能完成启动，列表页左上角依次显示“上传同步 / 下载同步 / 本地导入”，并显示“暂无词表”，未出现运行时异常。
-- Chromium 工作区烟雾测试：可呈现词头、音标、释义及“下个 / 上个 / 音义 / 去除 / 保留”。
-- 未配置同步适配器时点击“上传同步”，界面正确提示“同步服务尚未配置”。
+- 新增和修改的 JavaScript / MJS 文件全部通过 `node --check`。
+- 客户端适配器测试通过：首次密钥输入、长期本地保存、ETag 保存、冲突确认后强制覆盖、401 后重新输入一次。
+- Pages Function 模拟测试通过：下载免密、上传必须认证、首次条件写入、ETag 下载、旧版本冲突拒绝、强制覆盖和上一版备份。
+- 补丁可对当前 GitHub 基线通过 `git apply --check`。
+- 构建脚本会同时生成 `dist/index.html` 与 `dist/vocabtrim-sync.html`，并重新生成 `CHECKSUMS.txt`。
 
-浏览器烟雾测试使用无持久化权限的隔离文档完成，因此还覆盖了 Web Storage 被浏览器拒绝时的降级启动路径。
+在真实 Cloudflare 环境中的端到端测试，需要账户持有人创建 R2 bucket、设置 R2 binding 和上传 Secret 后进行。

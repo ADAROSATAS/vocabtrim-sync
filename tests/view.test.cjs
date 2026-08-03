@@ -2,10 +2,15 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const VT = require("./load-modules.cjs");
 
-test("列表页左上角按顺序显示三个数据入口", () => {
+test("列表页左侧显示标题，右侧按顺序显示三个数据入口", () => {
   const store = VT.store.create(VT.snapshot.createEmptySnapshot());
   const html = VT.view.render(store.data, store.ui);
-  for (const label of ["上传同步", "下载同步", "本地导入", "暂无词表"]) assert.match(html, new RegExp(label));
+
+  for (const label of ["词表速筛", "上传同步", "下载同步", "本地导入", "暂无词表"]) {
+    assert.match(html, new RegExp(label));
+  }
+
+  assert.ok(html.indexOf("词表速筛") < html.indexOf("上传同步"));
   assert.ok(html.indexOf("上传同步") < html.indexOf("下载同步"));
   assert.ok(html.indexOf("下载同步") < html.indexOf("本地导入"));
 });

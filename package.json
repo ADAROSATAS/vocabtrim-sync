@@ -1,15 +1,20 @@
 {
-  "name": "vocabtrim-sync-base",
-  "version": "0.1.0",
+  "name": "vocabtrim-sync",
+  "version": "0.2.0",
   "private": true,
-  "description": "Vocabtrim Sync 的模块化开发基础",
+  "description": "手动、全量、个人使用的多端词表同步工具",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test",
     "check": "npm run test && npm run build",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "dev:cloudflare": "npm run build && npx wrangler pages dev dist",
+    "deploy:cloudflare": "npm run build && npx wrangler pages deploy dist"
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "wrangler": "^4.86.0"
   }
 }
