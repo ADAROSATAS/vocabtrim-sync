@@ -1,31 +1,6 @@
 const CURRENT_OBJECT_KEY = "snapshots/current.json";
-const PREVIOUS_OBJECT_KEY = "snapshots/previous.json";
 const MAX_SNAPSHOT_BYTES = 24 * 1024 * 1024;
-const R2_RETRY_ATTEMPTS = 3;
 const encoder = new TextEncoder();
-
-function isTransientR2Error(error) {
-  const message = String(error && error.message ? error.message : error || "");
-  return /Network connection lost|daemonDown|connection reset|temporarily unavailable/i.test(message);
-}
-
-function wait(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-async function retryR2(operation) {
-  let lastError;
-  for (let attempt = 0; attempt < R2_RETRY_ATTEMPTS; attempt += 1) {
-    try {
-      return await operation(attempt);
-    } catch (error) {
-      lastError = error;
-      if (!isTransientR2Error(error) || attempt === R2_RETRY_ATTEMPTS - 1) throw error;
-      await wait(150 * (2 ** attempt));
-    }
-  }
-  throw lastError;
-}
 
 function baseHeaders() {
   return new Headers({
@@ -43,37 +18,6 @@ function jsonResponse(body, status = 200, extraHeaders) {
     }
   }
   return new Response(JSON.stringify(body), { status, headers });
-}
-
-function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function validateSnapshot(snapshot) {
-  if (!isObject(snapshot)) return "快照顶层必须是对象";
-  if (snapshot.format !== "vocabtrim-snapshot") return "快照格式不正确";
-  if (snapshot.schemaVersion !== 1) return "快照版本不受支持";
-  if (!Array.isArray(snapshot.lists)) return "快照缺少词表数组";
-  if (snapshot.lists.length > 1000) return "词表数量过多";
-  if (!isObject(snapshot.settings)) return "快照缺少设置";
-  if (!Number.isFinite(Number(snapshot.savedAt)) || Number(snapshot.savedAt) <= 0) return "快照保存时间不正确";
-
-  for (const list of snapshot.lists) {
-    if (!isObject(list)) return "词表结构不正确";
-    if (typeof list.id !== "string" || !list.id.trim()) return "词表缺少 ID";
-    if (typeof list.name !== "string" || !list.name.trim()) return "词表缺少名称";
-    if (!Array.isArray(list.records) || !Array.isArray(list.statuses)) return "词表记录或标记不正确";
-    if (list.records.length !== list.statuses.length) return "词表记录与标记数量不一致";
-    if (!list.statuses.every((status) => status === "" || status === "keep" || status === "crossed")) {
-      return "词表包含未知标记";
-    }
-    if (!Number.isInteger(list.cursor) || list.cursor < 0 || list.cursor > Math.max(list.records.length - 1, 0)) {
-      return "词表游标不正确";
-    }
-    if (!isObject(list.shape)) return "词表格式信息不正确";
-    if (typeof list.updatedAt !== "string") return "词表更新时间不正确";
-  }
-  return "";
 }
 
 async function secretMatches(provided, expected) {
@@ -101,41 +45,26 @@ async function isAuthorized(request, expectedSecret) {
 function conditionalHeaders(request) {
   const ifMatch = request.headers.get("If-Match");
   if (ifMatch) return new Headers({ "If-Match": ifMatch });
-  if (request.headers.get("If-None-Match") === "*") return new Headers({ "If-None-Match": "*" });
+  if (request.headers.get("If-None-Match") === "*") {
+    return new Headers({ "If-None-Match": "*" });
+  }
   return null;
 }
 
-async function readAndValidateSnapshot(request) {
+function validateUploadRequest(request) {
   const contentType = request.headers.get("Content-Type") || "";
   if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
-    return { error: jsonResponse({ code: "UNSUPPORTED_MEDIA_TYPE", message: "只接受 JSON 数据" }, 415) };
+    return jsonResponse({ code: "UNSUPPORTED_MEDIA_TYPE", message: "只接受 JSON 数据" }, 415);
   }
+
   const declaredLength = Number(request.headers.get("Content-Length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_SNAPSHOT_BYTES) {
-    return { error: jsonResponse({ code: "SNAPSHOT_TOO_LARGE", message: "快照超过 24 MiB 限制" }, 413) };
+    return jsonResponse({ code: "SNAPSHOT_TOO_LARGE", message: "快照超过 24 MiB 限制" }, 413);
   }
-
-  let raw;
-  try {
-    raw = await request.text();
-  } catch (error) {
-    return { error: jsonResponse({ code: "INVALID_SNAPSHOT", message: "无法读取上传数据" }, 400) };
+  if (!request.body) {
+    return jsonResponse({ code: "INVALID_SNAPSHOT", message: "上传内容为空" }, 400);
   }
-  if (encoder.encode(raw).byteLength > MAX_SNAPSHOT_BYTES) {
-    return { error: jsonResponse({ code: "SNAPSHOT_TOO_LARGE", message: "快照超过 24 MiB 限制" }, 413) };
-  }
-
-  let snapshot;
-  try {
-    snapshot = JSON.parse(raw);
-  } catch (error) {
-    return { error: jsonResponse({ code: "INVALID_SNAPSHOT", message: "上传内容不是有效 JSON" }, 400) };
-  }
-  const validationError = validateSnapshot(snapshot);
-  if (validationError) {
-    return { error: jsonResponse({ code: "INVALID_SNAPSHOT", message: validationError }, 400) };
-  }
-  return { snapshot, serialized: JSON.stringify(snapshot) };
+  return null;
 }
 
 async function downloadSnapshot(bucket) {
@@ -150,60 +79,6 @@ async function downloadSnapshot(bucket) {
   headers.set("Last-Modified", object.uploaded.toUTCString());
   headers.set("Content-Length", String(object.size));
   return new Response(object.body, { status: 200, headers });
-}
-
-async function backupCurrent(bucket, current) {
-  if (!current) return true;
-  try {
-    await retryR2(async (attempt) => {
-      const source = attempt === 0 ? current : await bucket.get(CURRENT_OBJECT_KEY);
-      if (!source) return;
-      const bytes = await source.arrayBuffer();
-      await bucket.put(PREVIOUS_OBJECT_KEY, bytes, {
-        httpMetadata: {
-          contentType: "application/json; charset=utf-8",
-          cacheControl: "no-store"
-        },
-        customMetadata: {
-          sourceEtag: source.etag,
-          backedUpAt: new Date().toISOString()
-        }
-      });
-    });
-    return true;
-  } catch (error) {
-    console.warn("vocabtrim previous snapshot backup failed; continuing upload", error);
-    return false;
-  }
-}
-
-async function putCurrentWithRecovery(bucket, value, options, savedAt) {
-  let lastError;
-  for (let attempt = 0; attempt < R2_RETRY_ATTEMPTS; attempt += 1) {
-    try {
-      const result = await bucket.put(CURRENT_OBJECT_KEY, value, options);
-      if (result) return result;
-      const observed = await bucket.head(CURRENT_OBJECT_KEY);
-      if (observed && observed.customMetadata && observed.customMetadata.savedAt === String(savedAt)) {
-        return observed;
-      }
-      return null;
-    } catch (error) {
-      lastError = error;
-      if (!isTransientR2Error(error)) throw error;
-      try {
-        const observed = await bucket.head(CURRENT_OBJECT_KEY);
-        if (observed && observed.customMetadata && observed.customMetadata.savedAt === String(savedAt)) {
-          return observed;
-        }
-      } catch (headError) {
-        if (!isTransientR2Error(headError)) throw headError;
-      }
-      if (attempt === R2_RETRY_ATTEMPTS - 1) throw error;
-      await wait(150 * (2 ** attempt));
-    }
-  }
-  throw lastError;
 }
 
 async function uploadSnapshot(request, env, bucket) {
@@ -222,25 +97,49 @@ async function uploadSnapshot(request, env, bucket) {
     return jsonResponse({ code: "PRECONDITION_REQUIRED", message: "上传必须携带云端版本条件" }, 428);
   }
 
-  const parsed = await readAndValidateSnapshot(request);
-  if (parsed.error) return parsed.error;
+  const requestError = validateUploadRequest(request);
+  if (requestError) return requestError;
 
-  const current = await retryR2(() => bucket.get(CURRENT_OBJECT_KEY));
-  await backupCurrent(bucket, current);
-
+  const current = await bucket.head(CURRENT_OBJECT_KEY);
+  const uploadId = crypto.randomUUID();
   const putOptions = {
     httpMetadata: {
       contentType: "application/json; charset=utf-8",
       cacheControl: "no-store"
     },
     customMetadata: {
-      savedAt: String(parsed.snapshot.savedAt),
+      uploadId,
       uploadedAt: new Date().toISOString()
     }
   };
   if (conditions) putOptions.onlyIf = conditions;
 
-  const result = await putCurrentWithRecovery(bucket, parsed.serialized, putOptions, parsed.snapshot.savedAt);
+  let result;
+  try {
+    // 关键：不再 request.text()、JSON.parse()、JSON.stringify()，
+    // 而是把浏览器请求体直接流式写入 R2。
+    result = await bucket.put(CURRENT_OBJECT_KEY, request.body, putOptions);
+  } catch (error) {
+    // 某些连接错误发生在 R2 已写入、但响应尚未返回之后。
+    // 用本次 uploadId 检查，避免把实际成功误报为失败。
+    try {
+      const observed = await bucket.head(CURRENT_OBJECT_KEY);
+      if (observed && observed.customMetadata && observed.customMetadata.uploadId === uploadId) {
+        result = observed;
+      }
+    } catch (headError) {
+      console.warn("vocabtrim upload verification failed", headError);
+    }
+
+    if (!result) {
+      console.error("vocabtrim streaming upload failed", error);
+      return jsonResponse({
+        code: "UPLOAD_RETRYABLE",
+        message: "上传连接中断，请再点一次上传同步"
+      }, 503);
+    }
+  }
+
   if (!result) {
     return jsonResponse({
       code: "SYNC_CONFLICT",
