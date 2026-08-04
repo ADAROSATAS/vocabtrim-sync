@@ -1,2 +1,2 @@
-dd7ff9fbda346a35df1315d1d6fbf7e28fb22594474dfa2ec13ba68461aeace9  dist/index.html
-dd7ff9fbda346a35df1315d1d6fbf7e28fb22594474dfa2ec13ba68461aeace9  dist/vocabtrim-sync.html
+54f3658cbc80a3c5145fc52fa0b018e101d9083179b172af690e8aaf858e3ee8  dist/index.html
+54f3658cbc80a3c5145fc52fa0b018e101d9083179b172af690e8aaf858e3ee8  dist/vocabtrim-sync.html

@@ -1,0 +1,123 @@
+diff --git a/functions/api/snapshot.js b/functions/api/snapshot.js
+index 10ff977..68ba66e 100644
+--- a/functions/api/snapshot.js
++++ b/functions/api/snapshot.js
+@@ -1,8 +1,32 @@
+ const CURRENT_OBJECT_KEY = "snapshots/current.json";
+ const PREVIOUS_OBJECT_KEY = "snapshots/previous.json";
+ const MAX_SNAPSHOT_BYTES = 24 * 1024 * 1024;
++const R2_RETRY_ATTEMPTS = 3;
+ const encoder = new TextEncoder();
+ 
++function isTransientR2Error(error) {
++  const message = String(error && error.message ? error.message : error || "");
++  return /Network connection lost|daemonDown|connection reset|temporarily unavailable/i.test(message);
++}
++
++function wait(milliseconds) {
++  return new Promise((resolve) => setTimeout(resolve, milliseconds));
++}
++
++async function retryR2(operation) {
++  let lastError;
++  for (let attempt = 0; attempt < R2_RETRY_ATTEMPTS; attempt += 1) {
++    try {
++      return await operation(attempt);
++    } catch (error) {
++      lastError = error;
++      if (!isTransientR2Error(error) || attempt === R2_RETRY_ATTEMPTS - 1) throw error;
++      await wait(150 * (2 ** attempt));
++    }
++  }
++  throw lastError;
++}
++
+ function baseHeaders() {
+   return new Headers({
+     "Cache-Control": "no-store",
+@@ -129,17 +153,57 @@ async function downloadSnapshot(bucket) {
+ }
+ 
+ async function backupCurrent(bucket, current) {
+-  if (!current) return;
+-  await bucket.put(PREVIOUS_OBJECT_KEY, current.body, {
+-    httpMetadata: {
+-      contentType: "application/json; charset=utf-8",
+-      cacheControl: "no-store"
+-    },
+-    customMetadata: {
+-      sourceEtag: current.etag,
+-      backedUpAt: new Date().toISOString()
++  if (!current) return true;
++  try {
++    await retryR2(async (attempt) => {
++      const source = attempt === 0 ? current : await bucket.get(CURRENT_OBJECT_KEY);
++      if (!source) return;
++      const bytes = await source.arrayBuffer();
++      await bucket.put(PREVIOUS_OBJECT_KEY, bytes, {
++        httpMetadata: {
++          contentType: "application/json; charset=utf-8",
++          cacheControl: "no-store"
++        },
++        customMetadata: {
++          sourceEtag: source.etag,
++          backedUpAt: new Date().toISOString()
++        }
++      });
++    });
++    return true;
++  } catch (error) {
++    console.warn("vocabtrim previous snapshot backup failed; continuing upload", error);
++    return false;
++  }
++}
++
++async function putCurrentWithRecovery(bucket, value, options, savedAt) {
++  let lastError;
++  for (let attempt = 0; attempt < R2_RETRY_ATTEMPTS; attempt += 1) {
++    try {
++      const result = await bucket.put(CURRENT_OBJECT_KEY, value, options);
++      if (result) return result;
++      const observed = await bucket.head(CURRENT_OBJECT_KEY);
++      if (observed && observed.customMetadata && observed.customMetadata.savedAt === String(savedAt)) {
++        return observed;
++      }
++      return null;
++    } catch (error) {
++      lastError = error;
++      if (!isTransientR2Error(error)) throw error;
++      try {
++        const observed = await bucket.head(CURRENT_OBJECT_KEY);
++        if (observed && observed.customMetadata && observed.customMetadata.savedAt === String(savedAt)) {
++          return observed;
++        }
++      } catch (headError) {
++        if (!isTransientR2Error(headError)) throw headError;
++      }
++      if (attempt === R2_RETRY_ATTEMPTS - 1) throw error;
++      await wait(150 * (2 ** attempt));
+     }
+-  });
++  }
++  throw lastError;
+ }
+ 
+ async function uploadSnapshot(request, env, bucket) {
+@@ -161,7 +225,7 @@ async function uploadSnapshot(request, env, bucket) {
+   const parsed = await readAndValidateSnapshot(request);
+   if (parsed.error) return parsed.error;
+ 
+-  const current = await bucket.get(CURRENT_OBJECT_KEY);
++  const current = await retryR2(() => bucket.get(CURRENT_OBJECT_KEY));
+   await backupCurrent(bucket, current);
+ 
+   const putOptions = {
+@@ -176,7 +240,7 @@ async function uploadSnapshot(request, env, bucket) {
+   };
+   if (conditions) putOptions.onlyIf = conditions;
+ 
+-  const result = await bucket.put(CURRENT_OBJECT_KEY, parsed.serialized, putOptions);
++  const result = await putCurrentWithRecovery(bucket, parsed.serialized, putOptions, parsed.snapshot.savedAt);
+   if (!result) {
+     return jsonResponse({
+       code: "SYNC_CONFLICT",
